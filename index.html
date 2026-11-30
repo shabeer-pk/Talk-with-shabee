@@ -27,7 +27,7 @@
     var u = new URLSearchParams(location.search), c = u.get("c"); if(!c) return;
     var a = c.split("."); if(a.length < 4) return;
     var T = { o:"ocean", e:"emerald", g:"graphite", v:"violet", r:"rose", c:"classic" };
-    var q = "?r=tws-" + a[0] + "&n=tws-n-" + a[1] + "&k=" + a[2] + (a[4] === "G" ? "&g=1" : "") + "&th=" + (T[a[3]] || "ocean");
+    var q = "?r=tws-" + a[0] + "&n=tws-n-" + a[1] + "&k=" + a[2] + ((a[4] || "").indexOf("G") >= 0 ? "&g=1" : "") + ((a[4] || "").indexOf("P") >= 0 ? "&p=1" : "") + "&th=" + (T[a[3]] || "ocean");
     history.replaceState(null, "", location.pathname + q);
   }catch(e){}
 })();
@@ -225,6 +225,7 @@
   .hi .hr em { font-style:normal; font-weight:600; color:var(--txt); }
   .hi .hr em.miss { color:var(--bad); }
   #toast { position:fixed; left:50%; top:max(16px, env(safe-area-inset-top)); transform:translateX(-50%); z-index:200; max-width:88vw; padding:10px 18px; border-radius:18px; background:rgba(0,0,0,.82); border:1px solid var(--line); font-size:14px; line-height:1.4; text-align:center; }
+  #btnReconNow { margin-left:8px; padding:4px 12px; border-radius:14px; border:1px solid var(--line); background:rgba(255,255,255,.18); color:#fff; font:inherit; font-size:13px; cursor:pointer; }
   #reconn { position:absolute; top:max(70px, calc(env(safe-area-inset-top) + 62px)); left:50%; transform:translateX(-50%); z-index:3; padding:6px 16px; border-radius:20px;
             background:rgba(0,0,0,.55); border:1px solid var(--line); font-size:13.5px; white-space:nowrap; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
 
@@ -321,6 +322,9 @@ function applyTheme(k){
         <option value="7d">7 days</option>
       </select>
     </label>
+    <label class="fld"><span>PIN for this link (optional, 4 to 6 digits)</span>
+      <input class="txt" id="inPin" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Leave empty for no PIN" autocomplete="off">
+    </label>
     <div class="fld"><span>Theme colour (callers see it too)</span>
       <div class="themes" id="thCreate" role="group" aria-label="Theme colour"></div><div class="note thn"></div>
     </div>
@@ -356,6 +360,7 @@ function applyTheme(k){
   <!-- GUEST -->
   <div id="vGuest" class="hide">
     <input class="txt hide" id="gName" placeholder="Your name" maxlength="20" autocomplete="name">
+    <input class="txt hide" id="gPin" placeholder="PIN (ask the person who sent the link)" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off">
     <button class="btn call" id="btnCall" data-i="phone">Call Shebi</button>
     <button class="btn end hide" id="btnCancel" data-i="hangup">Cancel call</button>
     <button class="btn ghost hide" id="btnMsgToggle" data-i="chat">Leave a message instead</button>
@@ -402,7 +407,7 @@ function applyTheme(k){
   <video id="rvid" autoplay playsinline muted></video>
   <div id="noVid"><div class="avatar"><span>S</span></div><div id="stName"></div></div>
   <video id="lvid" autoplay playsinline muted></video>
-  <div id="reconn" class="hide" role="status">Reconnecting…</div>
+  <div id="reconn" class="hide" role="status"><span id="reconnTxt">Reconnecting…</span> <button id="btnReconNow" type="button" class="hide">Reconnect now</button></div>
   <div id="topbar">
     <button class="ibtn" id="btnMini" aria-label="Minimize call" data-i="pip"></button>
     <div class="timer" id="timer">00:00</div>
@@ -412,6 +417,7 @@ function applyTheme(k){
     <button class="cb" id="btnMute" aria-label="Mute microphone" data-i="mic"></button>
     <button class="cb" id="btnCam" aria-label="Camera" data-i="videooff"></button>
     <button class="cb hide" id="btnFlip" aria-label="Switch camera" data-i="flip"></button>
+    <button class="cb hide" id="btnShare" aria-label="Share screen" data-i="screen"></button>
     <button class="cb" id="btnReact" aria-label="Reactions" data-i="smile"></button>
     <button class="cb" id="btnChat" aria-label="Chat" data-i="chat"></button>
     <button class="cb end" id="btnEnd" aria-label="End call" data-i="hangup"></button>
@@ -493,6 +499,7 @@ const ICONS = {
   history: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>'),
   trash: svg('<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),
   back: svg('<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>'),
+  screen: svg('<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>'),
   pip: svg('<rect width="20" height="14" x="2" y="4" rx="2"/><rect width="8" height="6" x="12" y="12" rx="1" fill="currentColor"/>'),
   download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>')
 };
@@ -590,7 +597,8 @@ function vSender(){
     return t ? t.sender : null;
   }catch(e){ return null; }
 }
-let uniCam = false, remoteCam = false;
+let uniCam = false, remoteCam = false, sharing = false, dsStream = null;
+function vTrackNow(){ return sharing && dsStream ? dsStream.getVideoTracks()[0] : (camStream ? camStream.getVideoTracks()[0] : null); }
 function applyRemoteCam(){
   const st = $("remote").srcObject, rv = $("rvid");
   if(remoteCam && st && st.getVideoTracks().length){
@@ -712,6 +720,8 @@ function startRejoin(onEnd){
   if(rejoining) return;
   rejoining = true; call = null; rejoinOnEnd = onEnd;
   $("reconn").classList.remove("hide");
+  $("reconnTxt").textContent = room ? "Connection lost. Reconnecting…" : "Waiting for them to reconnect…";
+  $("btnReconNow").classList.toggle("hide", !room);
   clearTimeout(rejoinTimer);
   rejoinTimer = setTimeout(() => { const f = rejoinOnEnd; endRejoin(); cleanupCall(f || (() => {}), "Connection lost"); }, 30000);
   if(room){   // the caller redials; you (the host) just wait for the same caller to come back
@@ -726,6 +736,7 @@ function startRejoin(onEnd){
       }catch(e){}
     };
     clearInterval(rejoinDial); rejoinDial = setInterval(tryDial, 4000); setTimeout(tryDial, 800);
+    $("btnReconNow").onclick = () => { $("reconnTxt").textContent = "Trying again…"; tryDial(); };
   }
 }
 function endRejoin(){
@@ -742,9 +753,9 @@ function finishRejoin(c2, st, onEnd){
   meter(st, $("mRemote")); meter(st, $("mRemote2"));
   if(room && !isGroup){ CH.dc = null; openGuestChat(); }
   $("rvid").srcObject = null; stage.classList.remove("hasRemote");
-  if(camStream && peer && remoteId){
+  if((camStream || sharing) && peer && remoteId){
     if(uniCam){
-      const again = () => { const sd = vSender(); if(sd && camStream) sd.replaceTrack(camStream.getVideoTracks()[0]).catch(()=>{}); capVideo(call, 1500000, 24); netSend({ t:"cam", on:true }); };
+      const again = () => { const sd = vSender(), vt = vTrackNow(); if(sd && vt) sd.replaceTrack(vt).catch(()=>{}); capVideo(call, sharing ? 2500000 : 1500000, sharing ? 15 : 24); netSend({ t:"cam", on:true, share:sharing }); };
       setTimeout(again, 600); setTimeout(again, 3500);
     }else{ if(vOut){ try{ vOut.close(); }catch(e){} } vOut = peer.call(remoteId, camStream, { metadata:{ kind:"video" }, sdpTransform: preferH264 }); capVideo(vOut, 1500000, 24); }
   }
@@ -757,6 +768,8 @@ function cleanupCall(onEnd, msg){
   if(localStream){ localStream.getTracks().forEach(t=>t.stop()); localStream=null; }
   $("remote").srcObject = null;
   if(wakeLock){ try{wakeLock.release();}catch(e){} wakeLock=null; }
+  if(sharing){ try{ dsStream.getTracks().forEach(t => t.stop()); }catch(e){} sharing = false; dsStream = null; }
+  try{ $("btnShare").classList.remove("off"); }catch(e){}
   call = null; remoteCam = false; uniCam = false; leaveMini(); clearMedia();
   onEnd(msg);
 }
@@ -784,7 +797,8 @@ function watchConn(c){
     const upd = () => {
       $("conn").textContent = "Network: " + pc.iceConnectionState;
       clearTimeout(dt);
-      if(pc.iceConnectionState === "disconnected") dt = setTimeout(() => { if(pc.iceConnectionState === "disconnected" && c._streamed && !c._ignore){ try{ c.close(); }catch(e){} } }, 7000);
+      if(pc.iceConnectionState === "failed" && c._streamed && !c._ignore){ try{ c.close(); }catch(e){} }
+      else if(pc.iceConnectionState === "disconnected") dt = setTimeout(() => { if(pc.iceConnectionState === "disconnected" && c._streamed && !c._ignore){ try{ c.close(); }catch(e){} } }, 5000);
     };
     pc.addEventListener("iceconnectionstatechange", upd); upd();
   }catch(e){}
@@ -831,6 +845,28 @@ async function goMini(){
   }catch(e){ toast("Press Home to minimize. The call keeps running in the background."); }
 }
 ["btnMini","gMini"].forEach(id => $(id).onclick = goMini);
+/* screen sharing: computers only (phone browsers cannot share the screen) */
+if(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) $("btnShare").classList.remove("hide");
+async function startShare(){
+  if(!call){ return; }
+  if(!vSender()){ toast("Screen sharing is not available in this call."); return; }
+  try{ dsStream = await navigator.mediaDevices.getDisplayMedia({ video:{ frameRate:{ ideal:15, max:30 } }, audio:false }); }catch(e){ dsStream = null; toast("Screen sharing cancelled."); return; }
+  const t = dsStream.getVideoTracks()[0]; try{ t.contentHint = "detail"; }catch(e){}
+  const sd = vSender(); if(!sd){ dsStream.getTracks().forEach(x => x.stop()); dsStream = null; return; }
+  await sd.replaceTrack(t).catch(() => {});
+  sharing = true; uniCam = true; capVideo(call, 2500000, 15);
+  t.onended = stopShare; netSend({ t:"cam", on:true, share:true });
+  $("btnShare").classList.add("off"); toast("You are sharing your screen.", 3000);
+}
+function stopShare(){
+  if(!sharing) return; sharing = false;
+  try{ dsStream.getTracks().forEach(t => t.stop()); }catch(e){} dsStream = null;
+  $("btnShare").classList.remove("off");
+  const sd = vSender();
+  if(camStream && sd){ sd.replaceTrack(camStream.getVideoTracks()[0]).catch(()=>{}); capVideo(call, 1500000, 24); netSend({ t:"cam", on:true, share:false }); }
+  else{ const ph = localStream && localStream.getVideoTracks().find(t => t._ph); if(sd && ph) sd.replaceTrack(ph).catch(()=>{}); uniCam = false; netSend({ t:"cam", on:false }); }
+}
+$("btnShare").onclick = () => { sharing ? stopShare() : startShare(); };
 
 $("stage").addEventListener("click", () => { if($("remote").paused){ ensureCtx(); $("remote").play().catch(() => {}); } });
 $("btnSound").onclick = () => { ensureCtx(); $("remote").play().then(() => $("btnSound").classList.add("hide")).catch(()=>{}); };
@@ -875,6 +911,7 @@ function acceptVideo(inc){
   inc.on("error", () => { stage.classList.remove("hasRemote"); });
 }
 async function startCam(){
+  if(sharing){ toast("Stop screen sharing first."); return; }
   if(!peer || !remoteId || !call) return;
   try{
     camStream = await getCam(facing, 1280, 720, 24);
@@ -914,7 +951,7 @@ function watchVideoAck(){
 }
 function stopCam(){
   clearTimeout(vTimer);
-  if(uniCam){
+  if(uniCam && !sharing){
     const sd = vSender(), ph = localStream && localStream.getVideoTracks().find(t => t._ph);
     if(sd && ph) sd.replaceTrack(ph).catch(()=>{});
     netSend({ t:"cam", on:false }); uniCam = false;
@@ -1078,10 +1115,20 @@ function hostAdmit(m){
   try{ m.dc.send({ t:"go", peers:before }); }catch(e){}
   G.members.filter(x => x.live && x !== m).forEach(x => { try{ x.dc.send({ t:"joined", id:m.id, name:m.name }); }catch(e){} });
 }
-function hostGroupJoin(dc, name, k){
+const pinFails = {};
+function pinVerdict(L, given){      // "ok", "badpin" or "locked"
+  if(!L.pin) return "ok";
+  const f = pinFails[L.k] || { n:0, t:0 };
+  if(f.n >= 6 && Date.now() - f.t < 600000) return "locked";
+  if(f.n >= 6) f.n = 0;
+  if(String(given || "") === String(L.pin)){ delete pinFails[L.k]; return "ok"; }
+  f.n++; f.t = Date.now(); pinFails[L.k] = f; return f.n >= 6 ? "locked" : "badpin";
+}
+function hostGroupJoin(dc, name, k, pin){
   const send = o => { try{ dc.send(o); }catch(e){} };
   const L = findLink(k), st = L ? linkState(L) : "disabled";
   if(!L || st !== "active"){ send({ t: st === "expired" ? "expired" : "revoked" }); return; }
+  const pv = pinVerdict(L, pin); if(pv !== "ok"){ send({ t:pv }); setTimeout(() => { try{ dc.close(); }catch(e){} }, 800); return; }
   if(L.type !== "group"){ send({ t:"nogroup" }); return; }
   if(G.members.some(m => m.dc === dc)) return;
   if(G.members.length >= GMAX - 1){ send({ t:"full" }); setTimeout(() => { try{ dc.close(); }catch(e){} }, 500); return; }
@@ -1139,6 +1186,8 @@ function gGuestMsg(msg){
   else if(msg.t === "full"){ gGuestEnd("This call is full (maximum " + GMAX + " people)."); }
   else if(msg.t === "declined"){ gGuestEnd(HOST_NAME + " is not available right now."); }
   else if(msg.t === "nogroup"){ gGuestEnd("This link is not a group link."); }
+  else if(msg.t === "badpin"){ gGuestEnd("Wrong PIN. Check it and try again."); }
+  else if(msg.t === "locked"){ gGuestEnd("Too many wrong PINs. Try again in 10 minutes."); }
   else if(msg.t === "chat" || msg.t === "react"){ onNet(msg, null); }
 }
 function gGuestEnd(msg){
@@ -1147,17 +1196,22 @@ function gGuestEnd(msg){
   if(peer){ try{ peer.destroy(); }catch(e){} peer = null; }
   setSub(msg); show("vGuest");
   $("btnCall").classList.remove("hide"); $("btnCall").disabled = false; setLabel($("btnCall"), "Join again");
-  $("btnCancel").classList.add("hide"); $("gName").classList.remove("hide");
+  $("btnCancel").classList.add("hide"); gFields(true);
 }
+const linkPin = new URLSearchParams(location.search).get("p") === "1";
+let myPin = "";
+function gFields(on){ $("gName").classList.toggle("hide", !on); $("gPin").classList.toggle("hide", !(on && linkPin)); }
+function needPin(){ myPin = ($("gPin").value || "").replace(/\D/g, "").slice(0, 6); if(linkPin && myPin.length < 4){ setSub("Enter the PIN you were given (4 to 6 digits)"); $("gPin").focus(); return true; } return false; }
 function guestGroupSetup(roomId){
   $("title").textContent = "Group call with " + HOST_NAME;
   setSub("Enter your name and tap Join (up to " + GMAX + " people)");
   show("vGuest");
-  $("gName").classList.remove("hide"); $("gName").value = localStorage.getItem("tws_name") || "";
+  gFields(true); $("gName").value = localStorage.getItem("tws_name") || "";
   setLabel($("btnCall"), "Join call");
 
   $("btnCancel").onclick = () => gGuestEnd("Cancelled.");
   $("btnCall").onclick = async () => {
+    if(needPin()) return;
     G.myName = ($("gName").value || "Guest").trim().slice(0, 20) || "Guest";
     try{ localStorage.setItem("tws_name", G.myName); }catch(e){}
     G.local = await getMic(); if(G.local){ G.local.getVideoTracks().forEach(t => { G.local.removeTrack(t); t.stop(); }); }
@@ -1168,7 +1222,7 @@ function guestGroupSetup(roomId){
     const topic = new URLSearchParams(location.search).get("n");
     notifyHost(topic, G.myName, true);
     gAgain = setTimeout(() => { if(!gCancelled && !G.live) notifyHost(topic, G.myName, true); }, 20000);
-    $("btnCall").classList.add("hide"); $("gName").classList.add("hide"); $("btnCancel").classList.remove("hide");
+    $("btnCall").classList.add("hide"); gFields(false); $("btnCancel").classList.remove("hide");
 
     peer = newPeer(); remoteId = roomId;
     peer.on("call", c => { const k = c.metadata && c.metadata.kind; if(k === "group" || k === "gvideo") gHandleCall(c); else c.close(); });
@@ -1176,7 +1230,7 @@ function guestGroupSetup(roomId){
       if(gCancelled || !peer || peer.destroyed) return;
       const dc = peer.connect(roomId, { reliable:true });
       G.hostDc = dc;
-      dc.on("open", () => { try{ dc.send({ t:"hello", name:G.myName, k:linkKey }); }catch(e){} });
+      dc.on("open", () => { try{ dc.send({ t:"hello", name:G.myName, k:linkKey, pin:myPin }); }catch(e){} });
       dc.on("data", gGuestMsg);
     };
     peer.on("open", dial);
@@ -1246,7 +1300,7 @@ function sendReact(emoji){
 function onNet(msg, fromDc){
   if(!msg) return;
   if(msg.t === "vok"){ vAck = true; return; }
-  if(msg.t === "cam" && !G.live){ remoteCam = !!msg.on; applyRemoteCam(); return; }
+  if(msg.t === "cam" && !G.live){ remoteCam = !!msg.on; $("rvid").style.objectFit = msg.share ? "contain" : ""; applyRemoteCam(); return; }
   if(msg.t === "bye" && !G.live){
     peerBye = true;
     if(rejoining){ const f = rejoinOnEnd; endRejoin(); cleanupCall(f || (() => {}), "Call ended"); }
@@ -1384,14 +1438,14 @@ function fmtD(sec){ sec = Math.max(0, sec | 0); return String(Math.floor(sec/60)
 function linkUrl(l){
   const id = localStorage.getItem("tws_id") || "", tp = localStorage.getItem("tws_topic") || "";
   if(id.indexOf("tws-") === 0 && tp.indexOf("tws-n-") === 0){      // short form
-    return location.origin + location.pathname + "?c=" + id.slice(4) + "." + tp.slice(6) + "." + l.k + "." + (curTheme || "ocean").charAt(0) + (l.type === "group" ? ".G" : "");
+    return location.origin + location.pathname + "?c=" + id.slice(4) + "." + tp.slice(6) + "." + l.k + "." + (curTheme || "ocean").charAt(0) + ((l.type === "group" || l.pin) ? "." + (l.type === "group" ? "G" : "") + (l.pin ? "P" : "") : "");
   }
-  return location.origin + location.pathname + "?r=" + id + "&n=" + tp + "&k=" + l.k + (l.type === "group" ? "&g=1" : "") + "&th=" + curTheme;
+  return location.origin + location.pathname + "?r=" + id + "&n=" + tp + "&k=" + l.k + (l.type === "group" ? "&g=1" : "") + (l.pin ? "&p=1" : "") + "&th=" + curTheme;
 }
 function linkMeta(l){
   const t = l.type === "group" ? "Group (up to " + GMAX + ")" : "1-to-1";
   const v = l.mode === "once" ? "one call only" : (l.exp ? "until " + fmtT(l.exp) : "until you disable it");
-  return t + ", " + v + (l.calls ? ", " + l.calls + (l.calls === 1 ? " call" : " calls") : "");
+  return t + ", " + v + (l.pin ? ", PIN " + l.pin : "") + (l.calls ? ", " + l.calls + (l.calls === 1 ? " call" : " calls") : "");
 }
 function mkBtn(text, icon, fn, cls){
   const b = document.createElement("button"); b.type = "button"; b.className = "btn sm " + (cls || "");
@@ -1559,6 +1613,10 @@ function hostStart(){
       exp: hours ? Date.now() + hours * 3600 * 1000 : 0,
       made: Date.now(), calls: 0
     };
+    const pn = ($("inPin").value || "").replace(/\D/g, "");
+    if($("inPin").value && (pn.length < 4 || pn.length > 6)){ toast("PIN must be 4 to 6 digits.", 4000); return; }
+    if(pn) l.pin = pn;
+    $("inPin").value = "";
     const a = getLinks(); a.unshift(l); saveLinks(a);
     enableAlerts();                                    // user tap: unlock ring sound + ask notification permission
     renderLinks(true); linkActive = true;
@@ -1610,7 +1668,7 @@ async function createLink(){
   p.on("connection", dc => {
     dc.on("data", msg => {
       if(!msg) return;
-      if(msg.t === "hello") hostGroupJoin(dc, String(msg.name || "Guest").slice(0, 20), String(msg.k || ""));
+      if(msg.t === "hello") hostGroupJoin(dc, String(msg.name || "Guest").slice(0, 20), String(msg.k || ""), String(msg.pin || ""));
       else if(msg.t === "hi1"){ CH.dc = dc; }
       else onNet(msg, dc);
     });
@@ -1629,6 +1687,7 @@ async function createLink(){
     }
     const L = findLink(md.k), st = L ? linkState(L) : "disabled";
     if(!L || st !== "active" || L.type === "group"){ tellGuest(incoming.peer, st === "expired" ? "expired" : "revoked"); incoming.close(); return; }
+    const pv = pinVerdict(L, md.pin); if(pv !== "ok"){ tellGuest(incoming.peer, pv); incoming.close(); return; }
     if(call || incomingActive || rejoining){ tellGuest(incoming.peer, "busy"); incoming.close(); return; }   // already busy
     remoteId = incoming.peer; incomingActive = true;
     callerName = String(md.name || "Guest").slice(0, 20); ringK = L.k; ringLabel = L.label;
@@ -1692,7 +1751,9 @@ function guestNotice(m){
     revoked:"This link is no longer active. Ask " + HOST_NAME + " for a new one.",
     expired:"This link has expired. Ask " + HOST_NAME + " for a new one.",
     declined: HOST_NAME + " is not available right now.",
-    busy: HOST_NAME + " is on another call. Please try again in a few minutes."
+    busy: HOST_NAME + " is on another call. Please try again in a few minutes.",
+    badpin:"Wrong PIN. Check it and try again.",
+    locked:"Too many wrong PINs. Try again in 10 minutes."
   };
   if(!msgs[m.t] || (call && call._streamed)) return;
   gCancelled = true; clearTimeout(gRetry); clearTimeout(ringTimeout);
@@ -1704,7 +1765,7 @@ function guestSetup(roomId){
   $("title").textContent = "Call " + HOST_NAME;
   setSub("Enter your name and tap the button to start an audio call");
   show("vGuest");
-  $("gName").classList.remove("hide"); $("gName").value = localStorage.getItem("tws_name") || "";
+  gFields(true); $("gName").value = localStorage.getItem("tws_name") || "";
 
   $("btnCancel").onclick = () => {
     gCancelled = true; clearTimeout(gRetry);
@@ -1712,6 +1773,7 @@ function guestSetup(roomId){
   };
 
   $("btnCall").onclick = async () => {
+    if(needPin()) return;
     myGuestName = ($("gName").value || "").trim().slice(0, 20) || "Guest";
     try{ localStorage.setItem("tws_name", myGuestName); }catch(e){}
     localStream = await getMic();
@@ -1722,14 +1784,14 @@ function guestSetup(roomId){
     const topic = new URLSearchParams(location.search).get("n");
     notifyHost(topic, myGuestName);
     gAgain = setTimeout(() => { if(!gCancelled && $("stage").classList.contains("hide")) notifyHost(topic, myGuestName); }, 20000);
-    $("btnCall").classList.add("hide"); $("gName").classList.add("hide"); $("btnCancel").classList.remove("hide");
+    $("btnCall").classList.add("hide"); gFields(false); $("btnCancel").classList.remove("hide");
 
     peer = newPeer(); remoteId = roomId;
     peer.on("call", inc => { if(inc.metadata && inc.metadata.kind === "video") acceptVideo(inc); else inc.close(); });
     peer.on("connection", dc => { dc.on("data", guestNotice); });
     const dial = () => {
       if(gCancelled || !peer || peer.destroyed) return;
-      const c = peer.call(roomId, localStream, { sdpTransform, metadata:{ kind:"audio", name:myGuestName, k:linkKey } });
+      const c = peer.call(roomId, localStream, { sdpTransform, metadata:{ kind:"audio", name:myGuestName, k:linkKey, pin:myPin } });
       bindCall(c, afterGuestCall);
     };
     peer.on("open", dial);
@@ -1756,7 +1818,7 @@ function afterGuestCall(msg){
   clearTimeout(gRetry); clearTimeout(gAgain);
   setSub(msg); show("vGuest");
   $("btnCall").classList.remove("hide"); $("btnCall").disabled = false; setLabel($("btnCall"), "Call again");
-  $("btnCancel").classList.add("hide"); $("gName").classList.remove("hide");
+  $("btnCancel").classList.add("hide"); gFields(true);
   if(peer){ try{ peer.destroy(); }catch(e){} peer = null; }
 }
 
@@ -1825,7 +1887,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.3 · 30 Nov 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.4 · 30 Nov 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

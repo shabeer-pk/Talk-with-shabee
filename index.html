@@ -8,6 +8,8 @@
 <meta name="description" content="Free private voice and video calls. No sign-up. Just open the link.">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Shebi Talk">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Talk with Shebi">
 <meta property="og:title" content="Talk with Shebi">
@@ -1303,8 +1305,8 @@ function setupLeaveMessage(){
 
 /* ================= ADMIN LOGIN (locks the host page, callers' links stay open) ================= */
 // Run the page once without these values: it shows a setup screen that generates both lines for you.
-const ADMIN_SALT = "0a54740cf69deeb9517c71b0c38f687f";
-const ADMIN_HASH = "6780ea1496a95727f44b8855db3b12163bdf1173b4f3c43c25a85961722a5d6f";
+const ADMIN_SALT = "";
+const ADMIN_HASH = "";
 async function deriveHash(user, pass, saltHex){
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", enc.encode(user.trim().toLowerCase() + ":" + pass), "PBKDF2", false, ["deriveBits"]);
@@ -1498,26 +1500,7 @@ function setTheme(key){
 }
 
 /* ---- install as an app (Android Chrome: add to home screen, opens full screen) ---- */
-function setupPwa(){
-  try{
-    const T = THEMES[curTheme];
-    const icon = size => {
-      const c = document.createElement("canvas"); c.width = c.height = size; const x = c.getContext("2d");
-      x.fillStyle = T.ink; x.fillRect(0, 0, size, size);
-      const g = x.createLinearGradient(0, 0, size, size); g.addColorStop(0, T.p1); g.addColorStop(1, T.p2);
-      x.fillStyle = g; x.beginPath(); x.arc(size/2, size/2, size * 0.36, 0, Math.PI * 2); x.fill();
-      x.fillStyle = "#fff"; x.font = "700 " + Math.round(size * 0.4) + "px system-ui,sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
-      x.fillText("S", size/2, size/2 + size * 0.02);
-      return c.toDataURL("image/png");
-    };
-    const man = { name:"Talk with " + HOST_NAME, short_name:"Talk", start_url: location.origin + location.pathname, scope: location.origin + location.pathname.replace(/[^/]*$/, ""),
-      display:"standalone", background_color:T.ink, theme_color:T.ink,
-      icons:[ { src:icon(192), sizes:"192x192", type:"image/png", purpose:"any maskable" }, { src:icon(512), sizes:"512x512", type:"image/png", purpose:"any maskable" } ] };
-    const l = document.createElement("link"); l.rel = "manifest";
-    l.href = URL.createObjectURL(new Blob([JSON.stringify(man)], { type:"application/manifest+json" }));
-    document.head.appendChild(l);
-  }catch(e){}
-}
+function setupPwa(){ /* the app name and icon come from manifest.webmanifest */ }
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredInstall = e; if(hostStarted) $("btnInstall").classList.remove("hide"); });
 window.addEventListener("appinstalled", () => { deferredInstall = null; $("btnInstall").classList.add("hide"); });
 $("btnInstall").onclick = async () => { if(!deferredInstall) return; try{ deferredInstall.prompt(); await deferredInstall.userChoice; }catch(e){} deferredInstall = null; $("btnInstall").classList.add("hide"); };

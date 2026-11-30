@@ -1305,8 +1305,8 @@ function setupLeaveMessage(){
 
 /* ================= ADMIN LOGIN (locks the host page, callers' links stay open) ================= */
 // Run the page once without these values: it shows a setup screen that generates both lines for you.
-const ADMIN_SALT = "c8ea5e526e2520eaa7ca58523fcb2cbd";
-const ADMIN_HASH = "3aca4ad315c72d21d6f91795624b03b5f3be3fa817e76ffee992776c16a55940";
+const ADMIN_SALT = "";
+const ADMIN_HASH = "";
 async function deriveHash(user, pass, saltHex){
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", enc.encode(user.trim().toLowerCase() + ":" + pass), "PBKDF2", false, ["deriveBits"]);
@@ -1424,6 +1424,28 @@ function renderLinks(force){
       const wa = mkBtn("WhatsApp", "share", () => window.open("https://wa.me/?text=" + encodeURIComponent("Call me here: " + linkUrl(l)), "_blank"));
       const off = mkBtn("Disable", "ban", () => { patchLink(l.k, x => { x.off = true; }); afterLinksChanged(); }, "end");
       row.append(copy, wa, off);
+      const sh = mkBtn("Short link", "link", async () => {
+        const long = linkUrl(l); let u = l.short && l.shortFor === long ? l.short : "";
+        if(!u){
+          setLabel(sh, "Shortening…"); sh.disabled = true;
+          try{
+            const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 9000);
+            const r = await fetch("https://is.gd/create.php?format=json&url=" + encodeURIComponent(long), { signal: ctl.signal }); clearTimeout(tm);
+            const j = await r.json(); if(!j.shorturl) throw new Error(j.errormessage || "no result");
+            u = j.shorturl; patchLink(l.k, x => { x.short = u; x.shortFor = long; });
+          }catch(e){
+            sh.disabled = false; setLabel(sh, "Short link");
+            try{ await navigator.clipboard.writeText(long); }catch(x){}
+            toast("Could not shorten here. Full link copied: paste it at tinyurl.com", 5000);
+            window.open("https://tinyurl.com/", "_blank"); return;
+          }
+          sh.disabled = false;
+        }
+        try{ await navigator.clipboard.writeText(u); toast("Short link copied: " + u, 4000); }catch(e){ window.prompt("Copy this short link", u); }
+        setLabel(sh, "Short link");
+      });
+      sh.style.marginTop = "8px"; sh.style.width = "100%";
+      el.append(row); box.appendChild(el); row.after(sh); return;
     }else{
       row.append(mkBtn("Remove from list", "x", () => { saveLinks(getLinks().filter(x => x.k !== l.k)); afterLinksChanged(); }));
     }

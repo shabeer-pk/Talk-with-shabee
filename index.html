@@ -1478,28 +1478,6 @@ function renderLinks(force){
       const wa = mkBtn("WhatsApp", "share", () => window.open("https://wa.me/?text=" + encodeURIComponent("Call me here: " + linkUrl(l)), "_blank"));
       const off = mkBtn("Disable", "ban", () => { patchLink(l.k, x => { x.off = true; }); afterLinksChanged(); }, "end");
       row.append(copy, wa, off);
-      const sh = mkBtn("Short link", "link", async () => {
-        const long = linkUrl(l); let u = l.short && l.shortFor === long ? l.short : "";
-        if(!u){
-          setLabel(sh, "Shortening…"); sh.disabled = true;
-          try{
-            const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 9000);
-            const r = await fetch("https://is.gd/create.php?format=json&url=" + encodeURIComponent(long), { signal: ctl.signal }); clearTimeout(tm);
-            const j = await r.json(); if(!j.shorturl) throw new Error(j.errormessage || "no result");
-            u = j.shorturl; patchLink(l.k, x => { x.short = u; x.shortFor = long; });
-          }catch(e){
-            sh.disabled = false; setLabel(sh, "Short link");
-            try{ await navigator.clipboard.writeText(long); }catch(x){}
-            toast("Could not shorten here. Full link copied: paste it at tinyurl.com", 5000);
-            window.open("https://tinyurl.com/", "_blank"); return;
-          }
-          sh.disabled = false;
-        }
-        try{ await navigator.clipboard.writeText(u); toast("Short link copied: " + u, 4000); }catch(e){ window.prompt("Copy this short link", u); }
-        setLabel(sh, "Short link");
-      });
-      sh.style.marginTop = "8px"; sh.style.width = "100%";
-      el.append(row); box.appendChild(el); row.after(sh); return;
     }else{
       row.append(mkBtn("Remove from list", "x", () => { saveLinks(getLinks().filter(x => x.k !== l.k)); afterLinksChanged(); }));
     }
@@ -1887,7 +1865,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.4 · 30 Nov 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.5 · 30 Nov 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

@@ -1781,7 +1781,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   document.body.appendChild(w);
   const out = w.querySelector("#ncOut"), add = (t, c) => { const d = document.createElement("div"); d.textContent = t; if(c) d.style.color = c; out.appendChild(d); return d; };
   const OK = "#5be38b", BAD = "#ff7b7b", WARN = "#ffd166";
-  add("Phone: " + navigator.userAgent.replace(/\).*/, ")").slice(0, 110));
+  add("App version: " + document.getElementById("appVer").textContent.replace("Talk with Shebi ", "")); add("Phone: " + navigator.userAgent.replace(/\).*/, ")").slice(0, 110));
   const cn = navigator.connection; if(cn) add("Network: " + (cn.type || "") + " " + (cn.effectiveType || ""));
   add("Secure page: " + (window.isSecureContext ? "yes" : "NO"), window.isSecureContext ? OK : BAD);
   add("Opened inside another app (Instagram/WhatsApp/Facebook): " + (/Instagram|FBAN|FBAV|WhatsApp|Line\//i.test(navigator.userAgent) ? "YES - open in Chrome/Safari instead" : "no"), /Instagram|FBAN|FBAV|WhatsApp/i.test(navigator.userAgent) ? BAD : OK);
@@ -1825,5 +1825,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.3 · 30 Nov 2026</div>
+<style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

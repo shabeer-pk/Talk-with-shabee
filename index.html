@@ -1770,5 +1770,60 @@ else hostSetup();
 
 window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}catch(e){} });
 </script>
+
+<script>
+/* Network check: open  .../?test=1  on any phone to see why calls fail there */
+(function(){
+  if(!/[?&]test(=|&|$)/.test(location.search)) return;
+  const w = document.createElement("div");
+  w.style.cssText = "position:fixed;inset:0;z-index:99999;background:#0b1424;color:#e8eefc;overflow:auto;padding:18px;font:15px/1.5 system-ui,sans-serif";
+  w.innerHTML = '<h2 style="margin:0 0 6px">Network check</h2><div id="ncOut" style="white-space:pre-wrap"></div>';
+  document.body.appendChild(w);
+  const out = w.querySelector("#ncOut"), add = (t, c) => { const d = document.createElement("div"); d.textContent = t; if(c) d.style.color = c; out.appendChild(d); return d; };
+  const OK = "#5be38b", BAD = "#ff7b7b", WARN = "#ffd166";
+  add("Phone: " + navigator.userAgent.replace(/\).*/, ")").slice(0, 110));
+  const cn = navigator.connection; if(cn) add("Network: " + (cn.type || "") + " " + (cn.effectiveType || ""));
+  add("Secure page: " + (window.isSecureContext ? "yes" : "NO"), window.isSecureContext ? OK : BAD);
+  add("Opened inside another app (Instagram/WhatsApp/Facebook): " + (/Instagram|FBAN|FBAV|WhatsApp|Line\//i.test(navigator.userAgent) ? "YES - open in Chrome/Safari instead" : "no"), /Instagram|FBAN|FBAV|WhatsApp/i.test(navigator.userAgent) ? BAD : OK);
+  add("");
+  // 1. signalling server
+  const sig = add("1. Call server (signalling): checking...", WARN);
+  const sigP = new Promise(res => {
+    let done = false; const fin = v => { if(!done){ done = true; res(v); } };
+    try{
+      const ws = new WebSocket("wss://0.peerjs.com/peerjs?key=peerjs&id=nc" + Math.random().toString(36).slice(2, 12) + "&token=" + Math.random().toString(36).slice(2, 10));
+      ws.onmessage = e => { if(/OPEN/.test(e.data)){ fin(true); try{ ws.close(); }catch(x){} } };
+      ws.onerror = () => fin(false); ws.onclose = () => fin(false);
+      setTimeout(() => { fin(false); try{ ws.close(); }catch(x){} }, 9000);
+    }catch(e){ fin(false); }
+  }).then(ok => { sig.textContent = "1. Call server (signalling): " + (ok ? "OK" : "BLOCKED - calls cannot even start on this network"); sig.style.color = ok ? OK : BAD; return ok; });
+  // 2. each ICE server on its own
+  const list = (typeof ICE_SERVERS !== "undefined" ? ICE_SERVERS : []);
+  add("2. Connection servers (STUN / TURN):");
+  const rows = list.map(sv => { const u = [].concat(sv.urls)[0]; return { sv, u, el: add("   " + u + " ... testing", WARN) }; });
+  const probe = (sv, ms) => new Promise(res => {
+    const types = {}; let pc;
+    try{ pc = new RTCPeerConnection({ iceServers: [sv] }); }catch(e){ res(null); return; }
+    pc.createDataChannel("x");
+    pc.onicecandidate = e => { if(e.candidate){ const m = / typ (\w+)/.exec(e.candidate.candidate); if(m) types[m[1]] = true; } };
+    pc.createOffer().then(o => pc.setLocalDescription(o)).catch(() => {});
+    setTimeout(() => { try{ pc.close(); }catch(x){} res(types); }, ms);
+  });
+  Promise.all(rows.map(r => probe(r.sv, 7000).then(t => {
+    const turn = /^turns?:/.test(r.u); const good = t && (turn ? t.relay : t.srflx);
+    r.el.textContent = "   " + r.u + "  " + (good ? "OK" : "no answer");
+    r.el.style.color = good ? OK : (turn ? BAD : WARN); r.good = good; r.turn = turn;
+  }))).then(async () => {
+    const sigOk = await sigP, turnOk = rows.some(r => r.turn && r.good), stunOk = rows.some(r => !r.turn && r.good);
+    add("");
+    add("Result:", "#fff");
+    if(!sigOk) add("Call server is blocked. Try mobile data instead of this Wi-Fi (or the other way round), or turn off VPN / private DNS / ad-blocker.", BAD);
+    else if(!turnOk) add("No relay server works from this network. Direct calls may still work, but many calls will fail here. A private TURN server is needed.", BAD);
+    else add("Everything looks fine on this network.", OK);
+    if(!stunOk) add("Public address lookup failed, so direct connection is unlikely.", WARN);
+    add(""); add("Send a screenshot of this page to Shabeer.");
+  });
+})();
+</script>
 </body>
 </html>

@@ -5,6 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f172a">
 <title>Talk with Shebi</title>
+<meta name="description" content="Free private voice and video calls. No sign-up. Just open the link.">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Talk with Shebi">
+<meta property="og:title" content="Talk with Shebi">
+<meta property="og:description" content="Join my private call. Tap the link, no sign-up needed.">
+<meta property="og:image" content="https://shabeer-pk.github.io/Talk-with-shabee/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://shabeer-pk.github.io/Talk-with-shabee/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://shabeer-pk.github.io/Talk-with-shabee/og.png">
+<script>
+/* short links: ?c=<id>.<alerts>.<key>.<colour>[.G]  is expanded to the full form before anything reads it */
+(function(){
+  try{
+    var u = new URLSearchParams(location.search), c = u.get("c"); if(!c) return;
+    var a = c.split("."); if(a.length < 4) return;
+    var T = { o:"ocean", e:"emerald", g:"graphite", v:"violet", r:"rose", c:"classic" };
+    var q = "?r=tws-" + a[0] + "&n=tws-n-" + a[1] + "&k=" + a[2] + (a[4] === "G" ? "&g=1" : "") + "&th=" + (T[a[3]] || "ocean");
+    history.replaceState(null, "", location.pathname + q);
+  }catch(e){}
+})();
+</script>
 <style>
   :root { --ink:#0a1424; --c1:#1a73e8; --c2:#0b3d91; --c3:#8ab4f8; --p1:#1a73e8; --p2:#1558c0; --tint:#a8c7fa; --glow:138,180,248;
           --stage:#12305a; --sheet1:rgba(22,40,72,.88); --sheet2:rgba(8,16,32,.95); --cardfb:rgba(12,24,44,.92);
@@ -100,6 +125,9 @@
   #stage.hasLocal #lvid { display:block; }
   #topbar { position:absolute; top:max(14px, env(safe-area-inset-top)); left:0; right:0; text-align:center; text-shadow:0 1px 6px rgba(0,0,0,.7); }
   .timer { font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; }
+  #btnMini, #gMini { position:absolute; left:12px; top:0; width:40px; height:40px; color:#fff; background:rgba(0,0,0,.35); border-radius:50%; display:grid; place-items:center; border:0; padding:0; }
+  #btnMini svg, #gMini svg { width:20px; height:20px; }
+  #gMini { position:static; width:34px; height:34px; }
   #topbar .mini { display:flex; justify-content:center; gap:8px; margin-top:6px; }
   #topbar .mini .bar { flex:none; width:56px; height:5px; }
   #ctrls, #gCtrls { position:absolute; bottom:max(26px, env(safe-area-inset-bottom)); left:0; right:0; display:flex; justify-content:center; gap:8px; z-index:2; padding:0 8px; }
@@ -350,10 +378,11 @@ function applyTheme(k){
 </main>
 
 <audio id="remote" autoplay playsinline></audio>
+<video id="pipv" muted playsinline style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
 <audio id="ringAudio" loop playsinline></audio>
 
 <div id="gstage" class="hide">
-  <div id="gTop"><span id="gTimer">00:00</span><span id="gCount"></span></div>
+  <div id="gTop"><button class="ibtn" id="gMini" aria-label="Minimize call" data-i="pip"></button><span id="gTimer">00:00</span><span id="gCount"></span></div>
   <div id="gGrid" data-n="0"></div>
   <button class="btn tint hide" id="gSound" data-i="volume">Tap to enable sound</button>
   <div id="gCtrls">
@@ -373,6 +402,7 @@ function applyTheme(k){
   <video id="lvid" autoplay playsinline muted></video>
   <div id="reconn" class="hide" role="status">Reconnecting…</div>
   <div id="topbar">
+    <button class="ibtn" id="btnMini" aria-label="Minimize call" data-i="pip"></button>
     <div class="timer" id="timer">00:00</div>
     <div class="mini"><div class="bar"><i id="mLocal2"></i></div><div class="bar"><i id="mRemote2"></i></div></div>
   </div>
@@ -412,11 +442,16 @@ const METERED_URL = "";
 let ICE_SERVERS = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun1.l.google.com:19302" },
+  { urls: "stun:stun.cloudflare.com:3478" },
+  { urls: "stun:global.stun.twilio.com:3478" },
   // Free public TURN fallback (shared, may be slow). Replace with your own Cloudflare/Metered TURN for best reliability.
   { urls: "turn:openrelay.metered.ca:80",  username: "openrelayproject", credential: "openrelayproject" },
   { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
   { urls: "turns:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" }
 ];
+// Optional: your own TURN server(s), added in front of the shared one, e.g. [{ urls:["turn:YOUR.HOST:3478","turns:YOUR.HOST:443?transport=tcp"], username:"u", credential:"p" }]
+const CUSTOM_TURN = [];
+ICE_SERVERS = CUSTOM_TURN.concat(ICE_SERVERS);
 const RING_TIMEOUT_MS = 90000;
 async function loadIce(){
   if(!METERED_URL) return;
@@ -456,6 +491,7 @@ const ICONS = {
   history: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>'),
   trash: svg('<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),
   back: svg('<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>'),
+  pip: svg('<rect width="20" height="14" x="2" y="4" rx="2"/><rect width="8" height="6" x="12" y="12" rx="1" fill="currentColor"/>'),
   download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>')
 };
 function setIc(el, name){ el.innerHTML = ICONS[name]; }
@@ -499,6 +535,7 @@ const AUDIO = { audio: { echoCancellation:true, noiseSuppression:true, autoGainC
 
 // Raise Opus quality (mono, ~64 kbps, FEC) for clear voice
 function sdpTransform(sdp){
+  sdp = preferH264(sdp);
   return sdp.replace(/a=fmtp:(\d+) (.*useinbandfec=1.*)/g, (m, pt, rest) =>
     /maxaveragebitrate/.test(rest) ? m : `a=fmtp:${pt} ${rest};maxaveragebitrate=64000;stereo=0;sprop-stereo=0;usedtx=0`);
 }
@@ -532,13 +569,42 @@ function capVideo(c, bps, fps){
 }
 const GROUP_VIDEO = { width:640, height:480, fps:24 };   // group tiles are small, so 480p looks the same but costs far less heat (raise to 1280x720 if you prefer)
 
+// One connection carries audio AND video: the call starts with a tiny black placeholder video track, and the camera is swapped in later with replaceTrack.
+let phFlip = false;
+function makePlaceholder(){
+  try{
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    if(!c.captureStream) return null;
+    const x = c.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0,0,64,64);
+    const t = c.captureStream(2).getVideoTracks()[0]; if(!t) return null;
+    const iv = setInterval(() => { if(t.readyState !== "live"){ clearInterval(iv); return; } phFlip = !phFlip; x.fillStyle = phFlip ? "#000" : "#010101"; x.fillRect(0,0,64,64); }, 500);
+    t._ph = true; return t;
+  }catch(e){ return null; }
+}
+function vSender(){
+  try{
+    const pc = call && call.peerConnection; if(!pc) return null;
+    const t = pc.getTransceivers().find(t => t.sender && t.sender.track && t.sender.track.kind === "video" && /send/.test(t.currentDirection || ""));
+    return t ? t.sender : null;
+  }catch(e){ return null; }
+}
+let uniCam = false, remoteCam = false;
+function applyRemoteCam(){
+  const st = $("remote").srcObject, rv = $("rvid");
+  if(remoteCam && st && st.getVideoTracks().length){
+    rv.onloadedmetadata = () => netSend({ t:"vok" });
+    if(rv.srcObject !== st) rv.srcObject = st;
+    rv.play().catch(()=>{}); stage.classList.add("hasRemote");
+  }else if(!remoteCam && !vIn){ rv.srcObject = null; stage.classList.remove("hasRemote"); }
+}
+
 function randId(){
   const a = new Uint8Array(12); crypto.getRandomValues(a);
   return "tws-" + Array.from(a, b => b.toString(36).padStart(2,"0")).join("").slice(0,18);
 }
 
 function newPeer(id){
-  return new Peer(id, { debug:0, config:{ iceServers: ICE_SERVERS } });
+  return new Peer(id, { debug:0, config:{ iceServers: ICE_SERVERS, iceCandidatePoolSize:4 } });
 }
 
 /* ---------- ringtone (generated WAV played through an <audio> element) ---------- */
@@ -609,6 +675,7 @@ function bindCall(c, onEnd){
   call = c; watchConn(c);
   c.on("stream", stream => {
     if(c._ignore) return;
+    if(c._streamed && $("remote").srcObject === stream) return;
     c._streamed = true;
     clearTimeout(ringTimeout);
     $("remote").srcObject = stream;
@@ -618,7 +685,8 @@ function bindCall(c, onEnd){
     ring(false); stopRingtone();
     setSub("Connected"); show("none"); $("stage").classList.remove("hide");
     $("stName").textContent = room ? HOST_NAME : (callerName || "Caller");
-    startTimer(); keepAwake();
+    startTimer(); keepAwake(); armGuard(); setMedia();
+    applyRemoteCam();
     if(room && !isGroup) openGuestChat();
     setIc($("btnMute"), "mic"); $("btnMute").classList.remove("off");
   });
@@ -671,7 +739,14 @@ function finishRejoin(c2, st, onEnd){
   $("remote").srcObject = st; $("remote").play().catch(() => { $("btnSound").classList.remove("hide"); });
   meter(st, $("mRemote")); meter(st, $("mRemote2"));
   if(room && !isGroup){ CH.dc = null; openGuestChat(); }
-  if(camStream && peer && remoteId){ if(vOut){ try{ vOut.close(); }catch(e){} } vOut = peer.call(remoteId, camStream, { metadata:{ kind:"video" }, sdpTransform: preferH264 }); capVideo(vOut, 1500000, 24); }
+  $("rvid").srcObject = null; stage.classList.remove("hasRemote");
+  if(camStream && peer && remoteId){
+    if(uniCam){
+      const again = () => { const sd = vSender(); if(sd && camStream) sd.replaceTrack(camStream.getVideoTracks()[0]).catch(()=>{}); capVideo(call, 1500000, 24); netSend({ t:"cam", on:true }); };
+      setTimeout(again, 600); setTimeout(again, 3500);
+    }else{ if(vOut){ try{ vOut.close(); }catch(e){} } vOut = peer.call(remoteId, camStream, { metadata:{ kind:"video" }, sdpTransform: preferH264 }); capVideo(vOut, 1500000, 24); }
+  }
+  applyRemoteCam();
 }
 
 function cleanupCall(onEnd, msg){
@@ -680,7 +755,7 @@ function cleanupCall(onEnd, msg){
   if(localStream){ localStream.getTracks().forEach(t=>t.stop()); localStream=null; }
   $("remote").srcObject = null;
   if(wakeLock){ try{wakeLock.release();}catch(e){} wakeLock=null; }
-  call = null;
+  call = null; remoteCam = false; uniCam = false; leaveMini(); clearMedia();
   onEnd(msg);
 }
 
@@ -712,6 +787,49 @@ function watchConn(c){
     pc.addEventListener("iceconnectionstatechange", upd); upd();
   }catch(e){}
 }
+/* ---------- keep the call alive: Back button guard, minimize (picture-in-picture), lock-screen controls ---------- */
+let guardOn = false, pipIv = null;
+function inCall(){ return !$("stage").classList.contains("hide") || !$("gstage").classList.contains("hide"); }
+function armGuard(){ if(!guardOn){ try{ history.pushState({ tws:1 }, ""); guardOn = true; }catch(e){} } }
+addEventListener("popstate", () => { if(inCall()){ try{ history.pushState({ tws:1 }, ""); }catch(e){} toast("Call is still on. Tap Minimize to keep it floating, or the red button to end."); } else guardOn = false; });
+addEventListener("beforeunload", e => { if(inCall()){ e.preventDefault(); e.returnValue = ""; } });
+document.addEventListener("visibilitychange", () => { if(!document.hidden && inCall()){ keepAwake(); ensureCtx(); const r = $("remote"); if(r.paused && r.srcObject) r.play().catch(()=>{}); } });
+function setMedia(){
+  try{
+    if(!("mediaSession" in navigator)) return;
+    navigator.mediaSession.metadata = new MediaMetadata({ title:"Talk with Shebi", artist:"Call in progress" });
+    navigator.mediaSession.playbackState = "playing";
+    const h = (a, f) => { try{ navigator.mediaSession.setActionHandler(a, f); }catch(e){} };
+    h("hangup", () => { const b = G.live ? $("gEnd") : $("btnEnd"); b.click(); });
+    h("togglemicrophone", () => { const b = G.live ? $("gMute") : $("btnMute"); b.click(); });
+    h("enterpictureinpicture", () => goMini());
+  }catch(e){}
+}
+function clearMedia(){ try{ if("mediaSession" in navigator){ navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = "none"; } }catch(e){} }
+function leaveMini(){ clearInterval(pipIv); pipIv = null; try{ if(document.pictureInPictureElement) document.exitPictureInPicture(); }catch(e){} }
+async function goMini(){
+  try{
+    if(document.pictureInPictureElement){ await document.exitPictureInPicture(); return; }
+    let v = null;
+    const rv = $("rvid");
+    if(!G.live && stage.classList.contains("hasRemote") && rv.srcObject && rv.readyState >= 2) v = rv;
+    if(!v){
+      const c = document.createElement("canvas"); c.width = 320; c.height = 180; const x = c.getContext("2d");
+      const draw = () => {
+        x.fillStyle = "#0b1d2e"; x.fillRect(0,0,320,180);
+        x.fillStyle = "#2f8fd8"; x.beginPath(); x.arc(160,72,38,0,7); x.fill();
+        x.fillStyle = "#fff"; x.font = "bold 40px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
+        x.fillText(((G.live ? "G" : ($("stName").textContent || "S")).trim().charAt(0) || "S").toUpperCase(), 160, 74);
+        x.font = "22px sans-serif"; x.fillText(G.live ? $("gTimer").textContent : $("timer").textContent, 160, 138);
+      };
+      draw(); clearInterval(pipIv); pipIv = setInterval(draw, 1000);
+      v = $("pipv"); v.srcObject = c.captureStream(2); await v.play().catch(()=>{});
+    }
+    await v.requestPictureInPicture();
+  }catch(e){ toast("Press Home to minimize. The call keeps running in the background."); }
+}
+["btnMini","gMini"].forEach(id => $(id).onclick = goMini);
+
 $("stage").addEventListener("click", () => { if($("remote").paused){ ensureCtx(); $("remote").play().catch(() => {}); } });
 $("btnSound").onclick = () => { ensureCtx(); $("remote").play().then(() => $("btnSound").classList.add("hide")).catch(()=>{}); };
 
@@ -720,6 +838,7 @@ async function getMic(){
   try{
     const st = await navigator.mediaDevices.getUserMedia(AUDIO);
     $("meters").classList.remove("hide"); meter(st, $("mLocal")); meter(st, $("mLocal2"));
+    const ph = makePlaceholder(); if(ph) st.addTrack(ph);
     return st;
   }catch(e){
     const n = e && e.name;
@@ -763,6 +882,10 @@ async function startCam(){
   $("lvid").style.transform = facing === "user" ? "scaleX(-1)" : "none";
   stage.classList.add("hasLocal");
   setIc($("btnCam"), "video"); $("btnCam").classList.add("off"); $("btnFlip").classList.remove("hide");
+  const sd = vSender();
+  if(sd){
+    try{ await sd.replaceTrack(camStream.getVideoTracks()[0]); uniCam = true; capVideo(call, 1500000, 24); netSend({ t:"cam", on:true }); watchVideoAck(); return; }catch(e){ uniCam = false; }
+  }
   vOut = peer.call(remoteId, camStream, { metadata:{ kind:"video" }, sdpTransform: preferH264 });
   capVideo(vOut, 1500000, 24);
   watchVideoAck();
@@ -776,6 +899,10 @@ function watchVideoAck(){
     if(!(CH.dc && CH.dc.open)) return;                 // no way to get a confirmation, so don't guess
     if(vTry >= 2){ toast("Your video is not reaching them yet. Try turning the camera off and on."); return; }
     vTry++;
+    if(uniCam){
+      const sd = vSender(); if(sd) sd.replaceTrack(camStream.getVideoTracks()[0]).catch(()=>{});
+      netSend({ t:"cam", on:true }); vTimer = setTimeout(check, 7000); return;
+    }
     if(vOut){ try{ vOut.close(); }catch(e){} }
     vOut = peer.call(remoteId, camStream, { metadata:{ kind:"video" }, sdpTransform: preferH264 });
     capVideo(vOut, 1500000, 24);
@@ -785,6 +912,11 @@ function watchVideoAck(){
 }
 function stopCam(){
   clearTimeout(vTimer);
+  if(uniCam){
+    const sd = vSender(), ph = localStream && localStream.getVideoTracks().find(t => t._ph);
+    if(sd && ph) sd.replaceTrack(ph).catch(()=>{});
+    netSend({ t:"cam", on:false }); uniCam = false;
+  }
   if(camStream){ camStream.getTracks().forEach(t => t.stop()); camStream = null; }
   if(vOut){ try{ vOut.close(); }catch(e){} vOut = null; }
   $("lvid").srcObject = null; stage.classList.remove("hasLocal");
@@ -888,7 +1020,7 @@ function gStart(){
   $("gGrid").innerHTML = ""; G.peers.clear();
   G.selfTile = gMakeTile("You");
   speakWatch(G.local, G.selfTile);
-  $("gstage").classList.remove("hide"); show("none");
+  $("gstage").classList.remove("hide"); show("none"); armGuard(); setMedia();
   const t0 = Date.now(); clearInterval(G.timerInt);
   G.timerInt = setInterval(() => {
     const sec = Math.floor((Date.now()-t0)/1000);
@@ -916,7 +1048,7 @@ function gStopCam(){
   setIc($("gCam"), "videooff"); $("gCam").classList.remove("off"); $("gFlip").classList.add("hide");
 }
 function gEnd(){
-  G.live = false;
+  G.live = false; leaveMini(); clearMedia();
   clearInterval(G.timerInt); G.timers.forEach(clearInterval); G.timers = [];
   Array.from(G.peers.keys()).forEach(gRemove);
   gStopCam();
@@ -962,7 +1094,7 @@ function hostGroupRing(who){
   setSub((who || "Someone") + " is calling (group)…"); ring(true); startRingtone(); showCallNotification("Group call: " + (who || "someone")); show("vIncoming");
   $("btnAnswer").onclick = async () => {
     stopRingtone(); clearCallNotification();
-    G.local = await getMic();
+    G.local = await getMic(); if(G.local){ G.local.getVideoTracks().forEach(t => { G.local.removeTrack(t); t.stop(); }); }
     if(!G.local){
       G.members.forEach(m => { try{ m.dc.send({ t:"declined" }); }catch(e){} });
       G.members = []; hostRingDone(); show("vShare"); return;
@@ -1026,7 +1158,7 @@ function guestGroupSetup(roomId){
   $("btnCall").onclick = async () => {
     G.myName = ($("gName").value || "Guest").trim().slice(0, 20) || "Guest";
     try{ localStorage.setItem("tws_name", G.myName); }catch(e){}
-    G.local = await getMic();
+    G.local = await getMic(); if(G.local){ G.local.getVideoTracks().forEach(t => { G.local.removeTrack(t); t.stop(); }); }
     if(!G.local) return;
     await iceReady;
     gCancelled = false; G.isHost = false;
@@ -1112,6 +1244,7 @@ function sendReact(emoji){
 function onNet(msg, fromDc){
   if(!msg) return;
   if(msg.t === "vok"){ vAck = true; return; }
+  if(msg.t === "cam" && !G.live){ remoteCam = !!msg.on; applyRemoteCam(); return; }
   if(msg.t === "bye" && !G.live){
     peerBye = true;
     if(rejoining){ const f = rejoinOnEnd; endRejoin(); cleanupCall(f || (() => {}), "Call ended"); }
@@ -1170,8 +1303,8 @@ function setupLeaveMessage(){
 
 /* ================= ADMIN LOGIN (locks the host page, callers' links stay open) ================= */
 // Run the page once without these values: it shows a setup screen that generates both lines for you.
-const ADMIN_SALT = "a1c135843cb010e14f06311ea82165c3";
-const ADMIN_HASH = "f8e0f677e12818b514d8f92291031bfb93500559afdebe7d5aaeb5ae788cff97";
+const ADMIN_SALT = "";
+const ADMIN_HASH = "";
 async function deriveHash(user, pass, saltHex){
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", enc.encode(user.trim().toLowerCase() + ":" + pass), "PBKDF2", false, ["deriveBits"]);
@@ -1247,7 +1380,11 @@ function busy(){ return !!(call || incomingActive || G.live || rejoining); }
 function fmtT(t){ return new Date(t).toLocaleString([], { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }); }
 function fmtD(sec){ sec = Math.max(0, sec | 0); return String(Math.floor(sec/60)).padStart(2,"0") + ":" + String(sec % 60).padStart(2,"0"); }
 function linkUrl(l){
-  return location.origin + location.pathname + "?r=" + localStorage.getItem("tws_id") + "&n=" + localStorage.getItem("tws_topic") + "&k=" + l.k + (l.type === "group" ? "&g=1" : "") + "&th=" + curTheme;
+  const id = localStorage.getItem("tws_id") || "", tp = localStorage.getItem("tws_topic") || "";
+  if(id.indexOf("tws-") === 0 && tp.indexOf("tws-n-") === 0){      // short form
+    return location.origin + location.pathname + "?c=" + id.slice(4) + "." + tp.slice(6) + "." + l.k + "." + (curTheme || "ocean").charAt(0) + (l.type === "group" ? ".G" : "");
+  }
+  return location.origin + location.pathname + "?r=" + id + "&n=" + tp + "&k=" + l.k + (l.type === "group" ? "&g=1" : "") + "&th=" + curTheme;
 }
 function linkMeta(l){
   const t = l.type === "group" ? "Group (up to " + GMAX + ")" : "1-to-1";

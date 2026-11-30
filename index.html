@@ -1305,8 +1305,8 @@ function setupLeaveMessage(){
 
 /* ================= ADMIN LOGIN (locks the host page, callers' links stay open) ================= */
 // Run the page once without these values: it shows a setup screen that generates both lines for you.
-const ADMIN_SALT = "";
-const ADMIN_HASH = "";
+const ADMIN_SALT = "1143c5838adcdedc540a5e2a28def0de";
+const ADMIN_HASH = "b4d241e45691a056ba0ea48ad2cddb3289e94330d4e78477365504d2452bed6a";
 async function deriveHash(user, pass, saltHex){
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", enc.encode(user.trim().toLowerCase() + ":" + pass), "PBKDF2", false, ["deriveBits"]);

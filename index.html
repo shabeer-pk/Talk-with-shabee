@@ -160,6 +160,8 @@
   .tile.hasVid .av { display:none; }
   .tile .nm { position:absolute; left:10px; bottom:8px; font-size:13px; padding:3px 10px; border-radius:12px; background:rgba(0,0,0,.45); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
   .tile.speaking { box-shadow:inset 0 0 0 3px var(--ok); }
+  .tile.bad .nm::after { content:" · reconnecting…"; opacity:.85; }
+  #greconn { position:fixed; top:max(54px, calc(env(safe-area-inset-top) + 46px)); left:50%; transform:translateX(-50%); z-index:6; padding:6px 16px; border-radius:20px; background:rgba(0,0,0,.72); font-size:13px; color:#fff; }
   #gSound, #btnSound { margin-top:10px; }
   #gSound { position:absolute; left:20px; right:20px; bottom:110px; width:auto; z-index:3; }
 
@@ -391,6 +393,7 @@ function applyTheme(k){
 <div id="gstage" class="hide">
   <div id="gTop"><button class="ibtn" id="gMini" aria-label="Minimize call" data-i="pip"></button><span id="gTimer">00:00</span><span id="gCount"></span></div>
   <div id="gGrid" data-n="0"></div>
+  <div id="greconn" class="hide" role="status">Connection lost. Reconnecting…</div>
   <button class="btn tint hide" id="gSound" data-i="volume">Tap to enable sound</button>
   <div id="gCtrls">
     <button class="cb" id="gMute" aria-label="Mute microphone" data-i="mic"></button>
@@ -809,7 +812,8 @@ function inCall(){ return !$("stage").classList.contains("hide") || !$("gstage")
 function armGuard(){ if(!guardOn){ try{ history.pushState({ tws:1 }, ""); guardOn = true; }catch(e){} } }
 addEventListener("popstate", () => { if(inCall()){ try{ history.pushState({ tws:1 }, ""); }catch(e){} toast("Call is still on. Tap Minimize to keep it floating, or the red button to end."); } else guardOn = false; });
 addEventListener("beforeunload", e => { if(inCall()){ e.preventDefault(); e.returnValue = ""; } });
-document.addEventListener("visibilitychange", () => { if(!document.hidden && inCall()){ keepAwake(); ensureCtx(); const r = $("remote"); if(r.paused && r.srcObject) r.play().catch(()=>{}); } });
+document.addEventListener("visibilitychange", () => { if(!document.hidden && peer && peer.disconnected && !peer.destroyed){ try{ peer.reconnect(); }catch(e){} }
+  if(!document.hidden && inCall()){ keepAwake(); ensureCtx(); const r = $("remote"); if(r.paused && r.srcObject) r.play().catch(()=>{}); } });
 function setMedia(){
   try{
     if(!("mediaSession" in navigator)) return;
@@ -972,7 +976,8 @@ $("btnFlip").onclick = async () => { facing = facing === "user" ? "environment" 
 
 /* ================= GROUP CALL (mesh, up to 4 people) ================= */
 const GMAX = 4;
-const G = { live:false, local:null, cam:null, facing:"user", peers:new Map(), members:[], hostDc:null, timers:[], timerInt:null, myName:"You", isHost:false, selfTile:null };
+const G = { live:false, local:null, cam:null, facing:"user", peers:new Map(), members:[], hostDc:null, timers:[], timerInt:null, myName:"You", isHost:false, selfTile:null, rejoining:false, room:"", hostSeen:0, resumeAt:0, hb:null, wd:null, rejoinT:null, rejoinStart:0 };
+const DID = (() => { try{ let d = localStorage.getItem("tws_did"); if(!d){ d = randId().slice(4); localStorage.setItem("tws_did", d); } return d; }catch(e){ return ""; } })();
 
 function gInitial(n){ return ((n || "?").trim().charAt(0) || "?").toUpperCase(); }
 function gLayout(){ const n = $("gGrid").children.length; $("gGrid").dataset.n = n; $("gCount").textContent = n + "/" + GMAX; }
@@ -988,7 +993,7 @@ function gEnsure(id, name){
     if(name && e.name !== name){ e.name = name; e.tile.querySelector(".nm").textContent = name; e.tile.querySelector(".av").textContent = gInitial(name); }
     return e;
   }
-  e = { id, name: name || "Guest", tile: null, call: null, vin: null, vout: null, audio: null };
+  e = { id, name: name || "Guest", tile: null, call: null, vin: null, vout: null, audio: null, init:false, tries:0, born:Date.now(), dis:0 };
   e.tile = gMakeTile(e.name); G.peers.set(id, e); return e;
 }
 function speakWatch(stream, tile){
@@ -1030,11 +1035,9 @@ function gHandleCall(c){
   if(!G.peers.has(id) && G.peers.size >= GMAX - 1){ try{ c.close(); }catch(x){} return; }
   const e = gEnsure(id, c.metadata && c.metadata.name);
   if(kind === "group"){
+    if(e.call && e.call !== c){ e.call._ignore = true; try{ e.call.close(); }catch(x){} }   // they redialled: use the new connection
     c.answer(G.local, { sdpTransform });
-    e.call = c;
-    c.on("stream", st => gAttachAudio(e, st));
-    c.on("close", () => { if(e.call === c && !c._ignore) gRemove(id); });
-    c.on("error", () => { if(e.call === c && !c._ignore) gRemove(id); });
+    gWire(e, c);
     if(G.cam) gSendVideo(e);
   }else if(kind === "gvideo"){
     c.answer();
@@ -1046,13 +1049,100 @@ function gHandleCall(c){
 }
 function gCallPeer(id, name){
   const old = G.peers.get(id); if(old && old.call) return;
-  const e = gEnsure(id, name);
-  const c = peer.call(id, G.local, { sdpTransform, metadata:{ kind:"group", name:G.myName } });
-  e.call = c;
-  c.on("stream", st => gAttachAudio(e, st));
-  c.on("close", () => { if(e.call === c && !c._ignore) gRemove(id); });
-  c.on("error", () => { if(e.call === c && !c._ignore) gRemove(id); });
+  const e = gEnsure(id, name); e.init = true;
+  gWire(e, peer.call(id, G.local, { sdpTransform, metadata:{ kind:"group", name:G.myName } }));
   if(G.cam) gSendVideo(e);
+}
+function gWire(e, c){
+  e.call = c; e.born = Date.now(); e.dis = 0;
+  c.on("stream", st => { gAttachAudio(e, st); e.tile.classList.remove("bad"); });
+  const down = () => {
+    if(e.call !== c || c._ignore || !G.live) return;
+    e.tile.classList.add("bad");      // the tile only goes when the host says they left; meanwhile we try to reach them again
+    if(e.init && e.tries < 3){ e.tries++; setTimeout(() => { if(G.live && G.peers.get(e.id) === e && e.call === c) gRecall(e); }, 1500 * e.tries); }
+  };
+  c.on("close", down); c.on("error", down);
+}
+function gRecall(e){
+  if(!peer || peer.destroyed || !G.local) return;
+  if(e.call){ e.call._ignore = true; try{ e.call.close(); }catch(x){} e.call = null; }
+  gWire(e, peer.call(e.id, G.local, { sdpTransform, metadata:{ kind:"group", name:G.myName } }));
+  if(G.cam) gSendVideo(e);
+}
+function gWatchdog(){
+  if(!G.live) return;
+  const now = Date.now();
+  G.peers.forEach(e => {
+    const c = e.call; if(!c) return;
+    const pc = c.peerConnection, st = pc ? pc.iceConnectionState : "";
+    if(st === "disconnected"){ if(!e.dis) e.dis = now; } else e.dis = 0;
+    const bad = st === "failed" || (e.dis && now - e.dis > 8000) || (!e.audio && now - e.born > 18000);
+    if(!bad) return;
+    e.tile.classList.add("bad");
+    if(e.init && e.tries < 3){ e.tries++; gRecall(e); }
+  });
+}
+function gBeat(){
+  if(!G.live) return;
+  const now = Date.now();
+  if(G.isHost){
+    G.members.slice().forEach(m => { if(m.live && now - Math.max(m.seen || 0, G.resumeAt) > 25000) hostEvict(m); });
+  }else if(!G.rejoining){
+    if(G.hostDc && G.hostDc.open){
+      try{ G.hostDc.send({ t:"ping" }); }catch(e){}
+      if(now - Math.max(G.hostSeen, G.resumeAt) > 20000) gRejoin();
+    }else gRejoin();
+  }
+}
+function gResume(){
+  if(!G.live) return;
+  G.resumeAt = Date.now();
+  if(peer && peer.disconnected && !peer.destroyed){ try{ peer.reconnect(); }catch(e){} }
+  if(G.isHost || G.rejoining) return;
+  if(!G.hostDc || !G.hostDc.open){ gRejoin(); return; }
+  const t0 = Date.now();
+  try{ G.hostDc.send({ t:"ping" }); }catch(e){ gRejoin(); return; }
+  setTimeout(() => { if(G.live && !G.isHost && !G.rejoining && G.hostSeen < t0) gRejoin(); }, 4000);
+}
+document.addEventListener("visibilitychange", () => { if(!document.hidden) gResume(); });
+window.addEventListener("online", gResume);
+function gRejoin(){
+  if(!G.live || G.isHost || G.rejoining || gCancelled) return;
+  G.rejoining = true; G.rejoinStart = Date.now();
+  $("greconn").classList.remove("hide");
+  Array.from(G.peers.keys()).forEach(gRemove);
+  try{ if(G.hostDc) G.hostDc.close(); }catch(x){} G.hostDc = null;
+  const attempt = () => {
+    if(!G.rejoining || !G.live) return;
+    if(Date.now() - G.rejoinStart > 60000){ gGuestEnd("Connection lost. Tap Join again."); return; }
+    if(peer){ try{ peer.destroy(); }catch(x){} peer = null; }
+    gConnect(G.room);
+  };
+  clearInterval(G.rejoinT); G.rejoinT = setInterval(attempt, 8000); attempt();
+}
+function gConnect(roomId){
+  const p = newPeer(); peer = p; remoteId = roomId;
+  p.on("call", c => { const k = c.metadata && c.metadata.kind; if(k === "group" || k === "gvideo") gHandleCall(c); else c.close(); });
+  const dial = () => {
+    if(gCancelled || peer !== p || p.destroyed) return;
+    const dc = p.connect(roomId, { reliable:true });
+    G.hostDc = dc;
+    dc.on("open", () => { try{ dc.send({ t:"hello", name:G.myName, k:linkKey, pin:myPin, did:DID }); }catch(e){} });
+    dc.on("data", gGuestMsg);
+    dc.on("close", () => { if(G.hostDc === dc && G.live && !G.isHost && !gCancelled) gRejoin(); });
+  };
+  p.on("open", dial);
+  p.on("disconnected", () => { try{ if(!p.destroyed) p.reconnect(); }catch(e){} });
+  p.on("error", e => {
+    if(peer !== p) return;
+    if(e.type === "peer-unavailable" && !gCancelled){
+      if(!G.live){ setSub("Waiting for " + HOST_NAME + " to come online…"); clearTimeout(gRetry); gRetry = setTimeout(dial, 3000); }
+      else if(G.rejoining && !(G.hostDc && G.hostDc.open)){ clearTimeout(gRetry); gRetry = setTimeout(dial, 3000); }
+      return;
+    }
+    if(G.live) return;
+    gGuestEnd("Connection problem. Please try again.");
+  });
 }
 function gStart(){
   G.live = true;
@@ -1066,6 +1156,8 @@ function gStart(){
     $("gTimer").textContent = String(Math.floor(sec/60)).padStart(2,"0") + ":" + String(sec%60).padStart(2,"0");
   }, 500);
   setIc($("gMute"), "mic"); $("gMute").classList.remove("off");
+  G.hostSeen = Date.now(); G.resumeAt = Date.now(); G.rejoining = false;
+  clearInterval(G.hb); G.hb = setInterval(gBeat, 4000); clearInterval(G.wd); G.wd = setInterval(gWatchdog, 2500);
   keepAwake();
 }
 async function gStartCam(){
@@ -1088,11 +1180,12 @@ function gStopCam(){
 }
 function gEnd(){
   G.live = false; leaveMini(); clearMedia();
+  clearInterval(G.hb); clearInterval(G.wd); clearInterval(G.rejoinT); G.rejoining = false; $("greconn").classList.add("hide");
   clearInterval(G.timerInt); G.timers.forEach(clearInterval); G.timers = [];
   Array.from(G.peers.keys()).forEach(gRemove);
   gStopCam();
   if(G.local){ G.local.getTracks().forEach(t => t.stop()); G.local = null; }
-  G.members.forEach(m => { try{ m.dc.close(); }catch(x){} }); G.members = [];
+  { const ms = G.members; G.members = []; setTimeout(() => ms.forEach(m => { try{ m.dc.close(); }catch(x){} }), 700); }
   if(G.hostDc){ try{ G.hostDc.close(); }catch(x){} G.hostDc = null; }
   $("gGrid").innerHTML = ""; gLayout(); $("gstage").classList.add("hide"); clearChat();
   if(wakeLock){ try{ wakeLock.release(); }catch(x){} wakeLock = null; }
@@ -1111,7 +1204,7 @@ $("gEnd").onclick = () => { if(G.isHost) hostGroupEnd("Group call ended"); else 
 function hostRingDone(){ incomingActive = false; stopRingtone(); ring(false); clearCallNotification(); }
 function hostAdmit(m){
   const before = [{ id: peer.id, name: HOST_NAME }].concat(G.members.filter(x => x.live).map(x => ({ id:x.id, name:x.name })));
-  m.live = true;
+  m.live = true; m.seen = Date.now();
   try{ m.dc.send({ t:"go", peers:before }); }catch(e){}
   G.members.filter(x => x.live && x !== m).forEach(x => { try{ x.dc.send({ t:"joined", id:m.id, name:m.name }); }catch(e){} });
 }
@@ -1124,15 +1217,23 @@ function pinVerdict(L, given){      // "ok", "badpin" or "locked"
   if(String(given || "") === String(L.pin)){ delete pinFails[L.k]; return "ok"; }
   f.n++; f.t = Date.now(); pinFails[L.k] = f; return f.n >= 6 ? "locked" : "badpin";
 }
-function hostGroupJoin(dc, name, k, pin){
+function announceLeft(id){ G.members.forEach(x => { if(x.live){ try{ x.dc.send({ t:"left", id }); }catch(e){} } }); }
+function hostEvict(m){
+  const i = G.members.indexOf(m); if(i >= 0) G.members.splice(i, 1);
+  try{ m.dc.close(); }catch(e){}
+  if(G.live){ gRemove(m.id); announceLeft(m.id); }
+}
+function hostGroupJoin(dc, name, k, pin, did){
   const send = o => { try{ dc.send(o); }catch(e){} };
   const L = findLink(k), st = L ? linkState(L) : "disabled";
   if(!L || st !== "active"){ send({ t: st === "expired" ? "expired" : "revoked" }); return; }
   const pv = pinVerdict(L, pin); if(pv !== "ok"){ send({ t:pv }); setTimeout(() => { try{ dc.close(); }catch(e){} }, 800); return; }
   if(L.type !== "group"){ send({ t:"nogroup" }); return; }
   if(G.members.some(m => m.dc === dc)) return;
+  // the same phone coming back (new connection id): drop its old, stuck entry first
+  G.members.filter(x => x.dc !== dc && ((did && x.did === did) || (!did && x.name === name && x.k === L.k))).forEach(hostEvict);
   if(G.members.length >= GMAX - 1){ send({ t:"full" }); setTimeout(() => { try{ dc.close(); }catch(e){} }, 500); return; }
-  const m = { id: dc.peer, name, dc, live:false, k:L.k };
+  const m = { id: dc.peer, name, dc, live:false, k:L.k, did, seen:Date.now() };
   G.members.push(m);
   if(G.live){ if(curHist && curHist.names) curHist.names.add(name); hostAdmit(m); return; }
   send({ t:"wait" });
@@ -1163,10 +1264,11 @@ function hostGroupRing(who){
 function hostGroupLeft(dc){
   const i = G.members.findIndex(m => m.dc === dc); if(i < 0) return;
   const m = G.members.splice(i, 1)[0];
-  if(G.live){ gRemove(m.id); }
+  if(G.live){ gRemove(m.id); announceLeft(m.id); }
   else if(incomingActive && G.members.length === 0){ hostRingDone(); histAdd({ r:"missed", kind:"group", name:m.name, link:ringLabel }); setSub("Missed call"); show("vShare"); }
 }
 function hostGroupEnd(msg){
+  G.members.forEach(m => { try{ m.dc.send({ t:"end" }); }catch(e){} });
   gEnd(); G.isHost = false;
   afterHostCall(msg);
 }
@@ -1174,13 +1276,18 @@ function hostGroupEnd(msg){
 /* ---- guest side of the group ---- */
 function gGuestMsg(msg){
   if(!msg) return;
+  G.hostSeen = Date.now();
+  if(msg.t === "pong") return;
+  if(msg.t === "left"){ gRemove(String(msg.id || "")); return; }
+  if(msg.t === "end"){ gGuestEnd(HOST_NAME + " ended the call."); return; }
   if(msg.t === "wait"){ setSub("Waiting for " + HOST_NAME + " to answer…"); }
   else if(msg.t === "revoked"){ gGuestEnd("This link is no longer active. Ask " + HOST_NAME + " for a new one."); }
   else if(msg.t === "expired"){ gGuestEnd("This link has expired. Ask " + HOST_NAME + " for a new one."); }
   else if(msg.t === "go"){
-    if(G.live) return;
-    clearTimeout(ringTimeout); clearTimeout(gRetry); clearTimeout(gAgain); ring(false);
-    gStart();
+    if(G.live && !G.rejoining) return;
+    clearTimeout(gRetry);
+    if(G.rejoining){ G.rejoining = false; clearInterval(G.rejoinT); $("greconn").classList.add("hide"); }
+    else{ clearTimeout(ringTimeout); clearTimeout(gAgain); ring(false); gStart(); }
     (msg.peers || []).forEach(p => gCallPeer(p.id, p.name));
   }
   else if(msg.t === "full"){ gGuestEnd("This call is full (maximum " + GMAX + " people)."); }
@@ -1192,7 +1299,7 @@ function gGuestMsg(msg){
 }
 function gGuestEnd(msg){
   clearTimeout(ringTimeout); clearTimeout(gRetry); clearTimeout(gAgain);
-  gCancelled = true; ring(false); gEnd();
+  gCancelled = true; ring(false); gEnd(); G.rejoining = false;
   if(peer){ try{ peer.destroy(); }catch(e){} peer = null; }
   setSub(msg); show("vGuest");
   $("btnCall").classList.remove("hide"); $("btnCall").disabled = false; setLabel($("btnCall"), "Join again");
@@ -1224,25 +1331,8 @@ function guestGroupSetup(roomId){
     gAgain = setTimeout(() => { if(!gCancelled && !G.live) notifyHost(topic, G.myName, true); }, 20000);
     $("btnCall").classList.add("hide"); gFields(false); $("btnCancel").classList.remove("hide");
 
-    peer = newPeer(); remoteId = roomId;
-    peer.on("call", c => { const k = c.metadata && c.metadata.kind; if(k === "group" || k === "gvideo") gHandleCall(c); else c.close(); });
-    const dial = () => {
-      if(gCancelled || !peer || peer.destroyed) return;
-      const dc = peer.connect(roomId, { reliable:true });
-      G.hostDc = dc;
-      dc.on("open", () => { try{ dc.send({ t:"hello", name:G.myName, k:linkKey, pin:myPin }); }catch(e){} });
-      dc.on("data", gGuestMsg);
-    };
-    peer.on("open", dial);
+    G.room = roomId; gConnect(roomId);
     ringTimeout = setTimeout(() => { if(!G.live) gGuestEnd(HOST_NAME + " didn't answer. Please try again later."); }, RING_TIMEOUT_MS);
-    peer.on("error", e => {
-      if(G.live) return;
-      if(e.type === "peer-unavailable" && !gCancelled){
-        setSub("Waiting for " + HOST_NAME + " to come online…");
-        gRetry = setTimeout(dial, 3000); return;
-      }
-      gGuestEnd("Connection problem. Please try again.");
-    });
   };
 }
 
@@ -1615,6 +1705,7 @@ function hostStart(){
   else{ setSub("Create a link and send it on WhatsApp"); show("vCreate"); }
   setInterval(hostWatchdog, 10000);
   document.addEventListener("visibilitychange", () => { if(!document.hidden) hostWatchdog(); });
+  window.addEventListener("online", hostWatchdog);
 }
 
 // tell a caller why their call was refused (a short message over a data channel)
@@ -1646,7 +1737,9 @@ async function createLink(){
   p.on("connection", dc => {
     dc.on("data", msg => {
       if(!msg) return;
-      if(msg.t === "hello") hostGroupJoin(dc, String(msg.name || "Guest").slice(0, 20), String(msg.k || ""), String(msg.pin || ""));
+      const gm = G.members.find(x => x.dc === dc); if(gm) gm.seen = Date.now();
+      if(msg.t === "ping"){ try{ dc.send({ t:"pong" }); }catch(e){} return; }
+      if(msg.t === "hello") hostGroupJoin(dc, String(msg.name || "Guest").slice(0, 20), String(msg.k || ""), String(msg.pin || ""), String(msg.did || "").slice(0, 24));
       else if(msg.t === "hi1"){ CH.dc = dc; }
       else onNet(msg, dc);
     });
@@ -1865,7 +1958,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.5 · 30 Nov 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.6 · 1 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

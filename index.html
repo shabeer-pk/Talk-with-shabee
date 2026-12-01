@@ -376,6 +376,8 @@ function applyTheme(k){
   <div id="vGuest" class="hide">
     <input class="txt hide" id="gName" placeholder="Your name" maxlength="20" autocomplete="name">
     <input class="txt hide" id="gPin" placeholder="PIN (ask the person who sent the link)" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off">
+    <div class="note" id="permNote" style="margin:0 0 12px">When you tap the green button, your phone asks to use the <b style="user-select:none">microphone and camera</b>. Tap <b style="user-select:none">Allow</b> (once is enough).<br>ഫോൺ മൈക്കും ക്യാമറയും ചോദിക്കും. <b style="user-select:none">Allow</b> അമർത്തുക, ഒരു തവണ മതി.</div>
+    <div class="note hide" id="inAppNote" style="margin:0 0 12px;color:#ffb74d">This page is open inside another app, which may block the microphone. Tap ⋮ and choose <b style="user-select:none">Open in Chrome</b> (or Safari).<br>മറ്റൊരു ആപ്പിനുള്ളിലാണ് തുറന്നത്. ⋮ അമർത്തി <b style="user-select:none">Open in Chrome</b> തിരഞ്ഞെടുക്കുക.</div>
     <button class="btn call" id="btnCall" data-i="phone">Call Shebi</button>
     <button class="btn end hide" id="btnCancel" data-i="hangup">Cancel call</button>
     <button class="btn ghost hide" id="btnMsgToggle" data-i="chat">Leave a message instead</button>
@@ -550,9 +552,31 @@ async function getCam(facingMode, w, h, fps){
 }
 function camError(e){
   const n = e && e.name;
-  toast(n === "NotAllowedError" || n === "SecurityError" ? "Camera is blocked. Allow it in the browser's site settings." : n === "NotReadableError" ? "Camera is in use by another app." : "Could not start the camera (" + n + ").", 6000);
+  if(n === "NotAllowedError" || n === "SecurityError"){ permHelp("Camera"); return; }
+  toast(n === "NotReadableError" ? "Camera is in use by another app." : "Could not start the camera (" + n + ").", 6000);
 }
 function ring(on){ $("av").classList.toggle("ring", !!on); }
+if(/FBAN|FBAV|Instagram|Line\/|MicroMessenger|Snapchat|Telegram|; wv\)/i.test(navigator.userAgent)) $("inAppNote").classList.remove("hide");
+// permission blocked: say exactly what to tap on this phone
+function permHelp(what){
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const how = ios
+    ? "iPhone: Settings > Safari > Camera / Microphone > Allow, then reload this page."
+    : "Tap the lock icon next to the address > Permissions > turn on Microphone and Camera, then reload this page.";
+  setSub(what + " is blocked. " + how);
+  toast(what + " is blocked. " + how, 12000);
+}
+// ask for microphone AND camera in one go, so there is only one question (camera is then ready when video is switched on)
+async function askPerms(){
+  try{
+    const q = async n => { try{ return (await navigator.permissions.query({ name:n })).state; }catch(e){ return ""; } };
+    const m = await q("microphone"), c = await q("camera");
+    if(m === "granted" && c === "granted") return;
+    if(m === "denied" || c === "denied") return;
+    const st = await navigator.mediaDevices.getUserMedia({ audio:true, video:true });
+    st.getTracks().forEach(t => t.stop());
+  }catch(e){}
+}
 
 let remoteId = null, camStream = null, vOut = null, vIn = null, facing = "user";
 let peer = null, call = null, localStream = null, timerInt = null, wakeLock = null, ringTone = null, ringTimeout = null;
@@ -966,6 +990,7 @@ $("btnSound").onclick = () => { ensureCtx(); $("remote").play().then(() => $("bt
 
 async function getMic(){
   ensureCtx();
+  await askPerms();
   try{
     const st = await navigator.mediaDevices.getUserMedia(AUDIO);
     $("meters").classList.remove("hide"); meter(st, $("mLocal")); meter(st, $("mLocal2"));
@@ -973,7 +998,7 @@ async function getMic(){
     return st;
   }catch(e){
     const n = e && e.name;
-    if(n === "NotAllowedError" || n === "SecurityError") setSub("Microphone is blocked. Tap the lock icon next to the address, allow Microphone, then reload.");
+    if(n === "NotAllowedError" || n === "SecurityError") permHelp("Microphone");
     else if(n === "NotFoundError") setSub("No microphone found on this device.");
     else if(n === "NotReadableError") setSub("Microphone is in use by another app or tab. Close it and try again.");
     else setSub("Could not start microphone (" + n + ").");
@@ -2060,7 +2085,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.7 · 1 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.8 · 1 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

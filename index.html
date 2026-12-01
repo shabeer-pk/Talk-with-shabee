@@ -131,6 +131,7 @@
   #btnOut, #gOut { position:absolute; right:12px; top:0; width:40px; height:40px; color:#fff; background:rgba(0,0,0,.35); border-radius:50%; display:grid; place-items:center; border:0; padding:0; z-index:3; }
   #btnOut svg, #gOut svg { width:22px; height:22px; }
   #gOut { top:max(8px, env(safe-area-inset-top)); }
+  body.pip #ctrls, body.pip #gCtrls, body.pip #topbar, body.pip #gTop, body.pip #appVer, body.pip #lvid, body.pip #reconn, body.pip #greconn { display:none !important; }
   #outSheet { position:fixed; left:0; right:0; bottom:0; z-index:90; background:#14202c; border-radius:22px 22px 0 0; padding:16px 16px calc(env(safe-area-inset-bottom) + 18px); box-shadow:0 -10px 40px rgba(0,0,0,.5); color:#fff; }
   #outSheet h3 { margin:0 0 10px; font-size:16px; }
   #outSheet button.opt { display:block; width:100%; text-align:left; padding:13px 14px; margin:0 0 6px; border-radius:14px; border:0; background:rgba(255,255,255,.08); color:#fff; font-size:15px; }
@@ -863,6 +864,7 @@ addEventListener("pagehide", e => {
 document.addEventListener("visibilitychange", () => { if(!document.hidden && peer && peer.disconnected && !peer.destroyed){ try{ peer.reconnect(); }catch(e){} }
   if(!document.hidden && inCall()){ keepAwake(); ensureCtx(); const r = $("remote"); if(r.paused && r.srcObject) r.play().catch(()=>{}); } });
 function setMedia(){
+  try{ if(window.TwsNative) TwsNative.callStarted(); }catch(e){}
   try{
     if(!("mediaSession" in navigator)) return;
     navigator.mediaSession.metadata = new MediaMetadata({ title:"Talk with Shebi", artist:"Call in progress" });
@@ -874,8 +876,12 @@ function setMedia(){
     h("enterpictureinpicture", () => goMini());
   }catch(e){}
 }
-function clearMedia(){ try{ if("mediaSession" in navigator){ navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = "none"; } }catch(e){} }
+function clearMedia(){ try{ if(window.TwsNative) TwsNative.callEnded(); }catch(e){} try{ if("mediaSession" in navigator){ navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = "none"; } }catch(e){} }
 function leaveMini(){ clearInterval(pipIv); pipIv = null; try{ if(document.pictureInPictureElement) document.exitPictureInPicture(); const v = $("pipv"); v.srcObject = null; }catch(e){} }
+// the Android app opens the web page when you press Answer on the ring screen: answer straight away
+function nativeAutoAnswer(){
+  try{ if(window.TwsNative && TwsNative.takeAutoAnswer()) setTimeout(() => { if(!$("vIncoming").classList.contains("hide")) $("btnAnswer").click(); }, 500); }catch(e){}
+}
 let pipCtx = null;
 function pipDraw(){
   if(!pipCtx) return;
@@ -896,6 +902,7 @@ function preparePip(){
   }catch(e){}
 }
 async function goMini(){
+  try{ if(window.TwsNative){ TwsNative.enterPip(); return; } }catch(e){}
   try{
     if(document.pictureInPictureElement){ await document.exitPictureInPicture(); return; }
     let v = null;
@@ -911,6 +918,18 @@ const OUT = { id:"" };
 function outEls(){ return [$("remote")].concat(Array.from($("gAudio").children)); }
 async function outOpen(){
   const box = $("outList"); box.innerHTML = "";
+  if(window.TwsNative){                       // Android app: real speaker / earpiece / Bluetooth switch
+    let r = []; try{ r = JSON.parse(TwsNative.routes()); }catch(e){}
+    r.forEach(o => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "opt" + (OUT.native === o.id ? " sel" : "");
+      b.textContent = o.label;
+      b.onclick = () => { try{ TwsNative.setRoute(o.id); OUT.native = o.id; toast("Sound: " + o.label, 2500); }catch(e){} $("outSheet").classList.add("hide"); };
+      box.appendChild(b);
+    });
+    $("outHint").textContent = "Choose where the call sound plays.";
+    $("outSheet").classList.remove("hide");
+    return;
+  }
   const canSink = "setSinkId" in HTMLMediaElement.prototype && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices;
   let devs = [];
   if(canSink){ try{ devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audiooutput"); }catch(e){} }
@@ -1378,6 +1397,7 @@ function hostGroupRing(who){
     G.members.forEach(m => { try{ m.dc.send({ t:"declined" }); m.dc.close(); }catch(e){} });
     G.members = []; hostRingDone(); afterLinksChanged(); setSub("Waiting for a call…"); show("vShare");
   };
+  nativeAutoAnswer();
 }
 function hostGroupLeft(dc){
   const i = G.members.findIndex(m => m.dc === dc); if(i < 0) return;
@@ -1845,6 +1865,7 @@ async function createLink(){
   const id = localStorage.getItem("tws_id") || randId();
   const topic = localStorage.getItem("tws_topic") || randId().replace("tws-","tws-n-");   // alert topic stays the same for all your links
   localStorage.setItem("tws_id", id); localStorage.setItem("tws_topic", topic);
+  try{ if(window.TwsNative) TwsNative.setTopic(topic); }catch(e){}   // the Android app listens for calls on this topic
   const p = newPeer(id); peer = p;
 
   p.on("open", () => {
@@ -1903,6 +1924,7 @@ async function createLink(){
     incoming.on("close", () => {
       if(!localStream && incomingActive){ done(); histAdd({ r:"missed", name:callerName, link:ringLabel }); callerName = ""; setSub("Missed call"); show("vShare"); }
     });
+    nativeAutoAnswer();
   });
 
   p.on("disconnected", () => { try{ if(!p.destroyed) p.reconnect(); }catch(e){} });
@@ -2085,7 +2107,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.8 · 1 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.9 · 1 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

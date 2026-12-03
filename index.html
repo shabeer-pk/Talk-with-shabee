@@ -388,6 +388,8 @@ function applyTheme(k){
     <label class="fld" style="margin-top:14px"><span>Ring sound (when someone calls you)</span>
       <select id="selRing" aria-label="Ring sound"></select>
     </label>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="chkTurn"><span>Relay server (TURN) for mobile data calls</span></label>
+    <div class="note" id="turnNote"></div>
     <div class="note">Links you already sent keep their old colour. Copy a link again to share the new colour.</div>
     <div class="note">To get alerts while this page is closed, install the ntfy app and subscribe to<br><b id="topicBox"></b></div>
   </div>
@@ -494,30 +496,79 @@ function applyTheme(k){
 /* ================= CONFIG ================= */
 const HOST_NAME = "Shebi";
 const ADMIN_PIN = "";            // set e.g. "4821" to require a PIN before creating links ("" = off)
-// Paste your own Metered TURN credentials URL here (free account). Example:
+// FREE TURN relay (Open Relay by Metered: free account, 20 GB/month).
+// Sign up at https://www.metered.ca/tools/openrelay/ , then paste your credentials URL here, e.g.
 // "https://YOURAPPNAME.metered.live/api/v1/turn/credentials?apiKey=YOUR_API_KEY"
 const METERED_URL = "";
-let ICE_SERVERS = [
+// Limit relay use so the free 20 GB lasts: minutes of RELAYED calls allowed per month on this phone.
+// TURN is only used when a direct connection is impossible (e.g. mobile data / CGNAT). 0 = no limit.
+const TURN_MONTH_MIN = 300;
+const STUN_SERVERS = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun1.l.google.com:19302" },
   { urls: "stun:stun.cloudflare.com:3478" },
-  { urls: "stun:global.stun.twilio.com:3478" },
-  // Free public TURN fallback (shared, may be slow). Replace with your own Cloudflare/Metered TURN for best reliability.
+  { urls: "stun:global.stun.twilio.com:3478" }
+];
+// Optional: your own TURN server(s), e.g. [{ urls:["turn:YOUR.HOST:3478","turns:YOUR.HOST:443?transport=tcp"], username:"u", credential:"p" }]
+const CUSTOM_TURN = [];
+// Old shared public login, used only when METERED_URL is empty (may no longer work; get a free key above).
+const SHARED_TURN = [
   { urls: "turn:openrelay.metered.ca:80",  username: "openrelayproject", credential: "openrelayproject" },
   { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
   { urls: "turns:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" }
 ];
-// Optional: your own TURN server(s), added in front of the shared one, e.g. [{ urls:["turn:YOUR.HOST:3478","turns:YOUR.HOST:443?transport=tcp"], username:"u", credential:"p" }]
-const CUSTOM_TURN = [];
-ICE_SERVERS = CUSTOM_TURN.concat(ICE_SERVERS);
+let TURN_SERVERS = CUSTOM_TURN.concat(SHARED_TURN);
 const RING_TIMEOUT_MS = 90000;
 async function loadIce(){
   if(!METERED_URL) return;
   try{
     const r = await fetch(METERED_URL); const arr = await r.json();
-    if(Array.isArray(arr) && arr.length) ICE_SERVERS = [{ urls:"stun:stun.l.google.com:19302" }, ...arr];
+    const t = (Array.isArray(arr) ? arr : []).filter(x => [].concat(x.urls || x.url || []).some(u => /^turns?:/.test(u)));
+    if(t.length) TURN_SERVERS = CUSTOM_TURN.concat(t);
   }catch(e){}
+  turnApply();
 }
+/* ---- TURN on/off + monthly limit (kept on this phone) ---- */
+const PEER_CFG = { iceServers: STUN_SERVERS.slice(), iceCandidatePoolSize:4 };   // shared with every Peer, updated live
+function turnMonth(){ const d = new Date(); return d.getFullYear() + "-" + (d.getMonth()+1); }
+function turnUse(){ try{ const u = JSON.parse(localStorage.getItem("tws_turn_use") || "{}"); return u.m === turnMonth() ? (u.s || 0) : 0; }catch(e){ return 0; } }
+function turnPref(){ try{ return localStorage.getItem("tws_turn") !== "0"; }catch(e){ return true; } }
+function turnCapped(){ return TURN_MONTH_MIN > 0 && turnUse() >= TURN_MONTH_MIN * 60; }
+function turnActive(){ return turnPref() && !turnCapped() && TURN_SERVERS.length > 0; }
+function turnApply(){ PEER_CFG.iceServers = STUN_SERVERS.concat(turnActive() ? TURN_SERVERS : []); turnNote(); }
+function turnNote(){
+  const el = document.getElementById("turnNote"); if(!el) return;
+  const m = Math.round(turnUse() / 60);
+  el.textContent = !turnPref() ? "Relay off: calls on mobile data may not connect."
+    : turnCapped() ? "Monthly relay limit reached (" + TURN_MONTH_MIN + " min). Only direct calls until next month."
+    : "Used only when a direct connection fails. This month: " + m + (TURN_MONTH_MIN ? " of " + TURN_MONTH_MIN : "") + " min relayed.";
+}
+let turnLastTick = 0;
+async function turnTick(){
+  const now = Date.now(), dt = turnLastTick ? Math.min(60, (now - turnLastTick) / 1000) : 0; turnLastTick = now;
+  const pcs = [];
+  try{ if(call && call.peerConnection) pcs.push(call.peerConnection); }catch(e){}
+  try{ G.peers.forEach(e => { if(e.call && e.call.peerConnection) pcs.push(e.call.peerConnection); }); }catch(e){}
+  let relayed = false;
+  for(const pc of pcs){
+    if(pc.connectionState === "closed") continue;
+    try{
+      const st = await pc.getStats(); let pair = null;
+      st.forEach(r => { if(r.type === "transport" && r.selectedCandidatePairId) pair = st.get(r.selectedCandidatePairId); });
+      if(!pair) st.forEach(r => { if(r.type === "candidate-pair" && r.nominated && r.state === "succeeded") pair = r; });
+      if(!pair) continue;
+      const l = st.get(pair.localCandidateId), r = st.get(pair.remoteCandidateId);
+      if((l && l.candidateType === "relay") || (r && r.candidateType === "relay")) relayed = true;
+    }catch(e){}
+  }
+  window.turnRelayed = relayed;
+  if(!relayed || !dt) return;
+  const wasCapped = turnCapped();
+  try{ localStorage.setItem("tws_turn_use", JSON.stringify({ m:turnMonth(), s:turnUse() + dt })); }catch(e){}
+  if(!wasCapped && turnCapped()){ turnApply(); toast("Monthly relay limit reached. This call continues; new calls will try direct only.", 7000); }
+}
+setInterval(turnTick, 10000);
+turnApply();
 const iceReady = loadIce();
 /* ========================================== */
 
@@ -686,7 +737,7 @@ function randId(){
 }
 
 function newPeer(id){
-  return new Peer(id, { debug:0, config:{ iceServers: ICE_SERVERS, iceCandidatePoolSize:4 } });
+  turnApply(); return new Peer(id, { debug:0, config: PEER_CFG });
 }
 
 /* ---------- ringtone (generated WAV played through an <audio> element) ---------- */
@@ -903,7 +954,7 @@ function watchConn(c){
   try{
     const pc = c.peerConnection; let dt = null;
     const upd = () => {
-      $("conn").textContent = "Network: " + pc.iceConnectionState;
+      $("conn").textContent = "Network: " + pc.iceConnectionState + (window.turnRelayed ? " · relay" : "");
       clearTimeout(dt);
       if(pc.iceConnectionState === "failed" && c._streamed && !c._ignore){ try{ c.close(); }catch(e){} }
       else if(pc.iceConnectionState === "disconnected") dt = setTimeout(() => { if(pc.iceConnectionState === "disconnected" && c._streamed && !c._ignore){ try{ c.close(); }catch(e){} } }, 5000);
@@ -1842,6 +1893,14 @@ function showHistory(){
   sel.onchange = () => { ensureCtx(); setRingStyle(sel.value, true); };
 })();
 
+/* ---- TURN relay switch ---- */
+(function(){
+  const c = $("chkTurn"); if(!c) return;
+  c.checked = turnPref();
+  c.onchange = () => { try{ localStorage.setItem("tws_turn", c.checked ? "1" : "0"); }catch(e){} turnApply(); toast(c.checked ? "Relay on: used only if a direct call can't connect." : "Relay off."); };
+  turnNote();
+})();
+
 /* ---- theme picker ---- */
 function buildThemePickers(){
   ["thCreate","thShare"].forEach(id => {
@@ -2168,7 +2227,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
     }catch(e){ fin(false); }
   }).then(ok => { sig.textContent = "1. Call server (signalling): " + (ok ? "OK" : "BLOCKED - calls cannot even start on this network"); sig.style.color = ok ? OK : BAD; return ok; });
   // 2. each ICE server on its own
-  const list = (typeof ICE_SERVERS !== "undefined" ? ICE_SERVERS : []);
+  const list = (typeof STUN_SERVERS !== "undefined" ? STUN_SERVERS.concat(TURN_SERVERS) : []);
   add("2. Connection servers (STUN / TURN):");
   const rows = list.map(sv => { const u = [].concat(sv.urls)[0]; return { sv, u, el: add("   " + u + " ... testing", WARN) }; });
   const probe = (sv, ms) => new Promise(res => {
@@ -2195,7 +2254,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.11 · 3 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.12 · 3 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

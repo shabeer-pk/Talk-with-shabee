@@ -17,9 +17,18 @@ Free link-based calling app (no login, no server cost). Owner: Shabeer PK.
 ## Versions
 - v1.6 group-call robustness, v1.7 UI features, v1.8 permissions, v1.9 native hooks + android/
 - v1.10 spatial look + custom colour, v1.11 ring sounds + call sounds, CI APK build
+- v1.12 TURN relay switch (on/off in My links screen) + monthly relay limit
+
+## TURN relay (v1.12)
+- Free TURN: Open Relay by Metered (https://www.metered.ca/tools/openrelay/), 20 GB/month free, needs free signup + API key.
+  Put the credentials URL in `METERED_URL`. Without it, the old shared `openrelayproject` login is tried (undocumented, may fail).
+- Switch: "Relay server (TURN)" checkbox on the host's My links screen, saved per phone (`tws_turn`, default on).
+- Limit: TURN only gets used when a direct path fails (normal ICE). Relayed minutes are counted per phone per month
+  (`tws_turn_use`); after `TURN_MONTH_MIN` (300) new calls are direct-only until next month. Call screen shows "· relay".
+- A call relays if EITHER side allows TURN, so the switch only fully stops relay when guests' phones are also capped/off.
 
 ## To do
-- TURN server (Metered ICE list -> `CUSTOM_TURN` in index.html) for mobile-data / one-way-audio problems
+- Paste Open Relay (Metered) free credentials URL into `METERED_URL` in index.html (free account, 20 GB/month)
 - Test native app on more phones; fix anything found
 - Maybe later: custom domain, iOS app (needs Apple Developer account + Mac)
 - Ideas: hold, noise suppression toggle, connection-quality indicator, photo in chat, scheduled calls

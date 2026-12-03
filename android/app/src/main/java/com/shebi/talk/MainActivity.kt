@@ -21,8 +21,12 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -51,7 +55,7 @@ class MainActivity : AppCompatActivity() {
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = userAgentString + " TalkWithShebiApp/1.0"
+            userAgentString = userAgentString + " TalkWithShebiApp/" + BuildConfig.VERSION_NAME
         }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -84,6 +88,37 @@ class MainActivity : AppCompatActivity() {
         val missing = wantedPermissions().filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQ_BASIC) else setupNext()
         startListenerIfReady()
+        checkForUpdate()
+    }
+
+    // ---- update notice: new APKs are published on GitHub Releases (tag android-v<versionCode>) ----
+    private fun checkForUpdate() {
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong(Cfg.KEY_UPD_CHECK, 0L) < 6 * 3600_000L) return
+        Thread {
+            try {
+                val c = URL(Cfg.RELEASES_API).openConnection() as HttpURLConnection
+                c.connectTimeout = 8000; c.readTimeout = 8000
+                c.setRequestProperty("Accept", "application/vnd.github+json")
+                val body = c.inputStream.bufferedReader().use { it.readText() }
+                prefs.edit().putLong(Cfg.KEY_UPD_CHECK, now).apply()
+                val j = JSONObject(body)
+                val code = j.optString("tag_name").substringAfter("android-v", "").toIntOrNull() ?: return@Thread
+                if (code <= BuildConfig.VERSION_CODE) return@Thread
+                val name = j.optString("name").ifBlank { "a new version" }
+                runOnUiThread {
+                    if (isFinishing || inCall) return@runOnUiThread
+                    AlertDialog.Builder(this)
+                        .setTitle("Update available")
+                        .setMessage("$name is ready. Download and install it? (Your links and settings stay.)")
+                        .setPositiveButton("Download") { _, _ ->
+                            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Cfg.APK_URL))) } catch (e: Exception) { }
+                        }
+                        .setNegativeButton("Later", null)
+                        .show()
+                }
+            } catch (e: Exception) { /* offline or rate-limited: try again next start */ }
+        }.start()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -188,6 +223,7 @@ class MainActivity : AppCompatActivity() {
     /** What the web page can call as window.TwsNative.* */
     inner class Bridge {
         @JavascriptInterface fun isNative(): Boolean = true
+        @JavascriptInterface fun appVersion(): String = BuildConfig.VERSION_NAME
 
         @JavascriptInterface fun setTopic(topic: String) {
             if (topic.isBlank() || topic == prefs.getString(Cfg.KEY_TOPIC, "")) { runOnUiThread { startListenerIfReady() }; return }

@@ -390,6 +390,8 @@ function applyTheme(k){
     </label>
     <label class="chk" style="margin-top:6px"><input type="checkbox" id="chkTurn"><span>Relay server (TURN) for mobile data calls</span></label>
     <div class="note" id="turnNote"></div>
+    <a class="btn tint hide" id="btnApp" data-i="phone" href="https://github.com/shabeer-pk/Talk-with-shabee/releases/latest/download/TalkWithShebi.apk" style="margin-top:12px;text-decoration:none">Download Android app</a>
+    <div class="note hide" id="appNote">Rings like a real phone call even when closed. After download, open the file and tap Install (allow "Install unknown apps" if asked).</div>
     <div class="note">Links you already sent keep their old colour. Copy a link again to share the new colour.</div>
     <div class="note">To get alerts while this page is closed, install the ntfy app and subscribe to<br><b id="topicBox"></b></div>
   </div>
@@ -1897,6 +1899,13 @@ function showHistory(){
   sel.onchange = () => { ensureCtx(); setRingStyle(sel.value, true); };
 })();
 
+/* ---- Android app download (only in an Android browser, not inside the app) ---- */
+(function(){
+  const inApp = (() => { try{ return !!(window.TwsNative && TwsNative.isNative()); }catch(e){ return false; } })();
+  if(/Android/i.test(navigator.userAgent) && !inApp){ $("btnApp").classList.remove("hide"); $("appNote").classList.remove("hide"); }
+  if(inApp) addEventListener("DOMContentLoaded", () => { try{ const v = TwsNative.appVersion(); if(v && $("appVer")) $("appVer").textContent += " · app " + v; }catch(e){} });
+})();
+
 /* ---- TURN relay switch ---- */
 (function(){
   const c = $("chkTurn"); if(!c) return;
@@ -2258,7 +2267,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.12 · 3 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.13 · 3 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

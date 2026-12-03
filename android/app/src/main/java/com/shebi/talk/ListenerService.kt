@@ -80,7 +80,10 @@ class ListenerService : Service() {
     private fun handle(line: String) {
         try {
             val o = JSONObject(line)
-            if (o.optString("event") != "message") return
+            val ev = o.optString("event")
+            // the caller hung up (or Shebi answered elsewhere): the web page clears the alert, so stop ringing
+            if (ev == "message_clear" || ev == "message_delete") { Ringer.stop(this); return }
+            if (ev != "message") return
             val id = o.optString("id")
             val time = o.optLong("time", 0L)
             val p = prefs()

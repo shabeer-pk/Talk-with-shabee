@@ -667,6 +667,7 @@ async function askPerms(){
 
 let remoteId = null, camStream = null, vOut = null, vIn = null, facing = "user";
 let peer = null, call = null, localStream = null, timerInt = null, wakeLock = null, ringTone = null, ringTimeout = null;
+let curIncoming = null;
 let ending = false, peerBye = false, rejoining = false, rejoinTimer = null, rejoinDial = null, rejoinTry = null, rejoinOnEnd = null, callerName = "", myGuestName = "Guest";
 
 const AUDIO = { audio: { echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1 }, video:false };
@@ -2043,6 +2044,7 @@ async function createLink(){
       if(msg.t === "ping"){ try{ dc.send({ t:"pong" }); }catch(e){} return; }
       if(msg.t === "hello") hostGroupJoin(dc, String(msg.name || "Guest").slice(0, 20), String(msg.k || ""), String(msg.pin || ""), String(msg.did || "").slice(0, 24));
       else if(msg.t === "hi1"){ CH.dc = dc; }
+      else if(msg.t === "gcancel"){ hostCallerGaveUp(dc.peer); }
       else onNet(msg, dc);
     });
     dc.on("close", () => { if(CH.dc === dc) CH.dc = null; hostGroupLeft(dc); });
@@ -2061,7 +2063,12 @@ async function createLink(){
     const L = findLink(md.k), st = L ? linkState(L) : "disabled";
     if(!L || st !== "active" || L.type === "group"){ tellGuest(incoming.peer, st === "expired" ? "expired" : "revoked"); incoming.close(); return; }
     const pv = pinVerdict(L, md.pin); if(pv !== "ok"){ tellGuest(incoming.peer, pv); incoming.close(); return; }
+    if(incomingActive && curIncoming && curIncoming.peer === incoming.peer){   // same caller dialled again (lost first try): swap in the new call
+      curIncoming._gone = true; try{ curIncoming.close(); }catch(e){}
+      incomingActive = false;
+    }
     if(call || incomingActive || rejoining){ tellGuest(incoming.peer, "busy"); incoming.close(); return; }   // already busy
+    curIncoming = incoming; tellGuest(incoming.peer, "ringing");
     remoteId = incoming.peer; incomingActive = true;
     callerName = String(md.name || "Guest").slice(0, 20); ringK = L.k; ringLabel = L.label;
     setSub(callerName + " is calling…"); ring(true); startRingtone(); showCallNotification(callerName); show("vIncoming");
@@ -2082,6 +2089,7 @@ async function createLink(){
       setSub("Waiting for a call…"); show("vShare");
     };
     incoming.on("close", () => {
+      if(incoming._gone) return;
       if(!localStream && incomingActive){ done(); histAdd({ r:"missed", name:callerName, link:ringLabel }); callerName = ""; setSub("Missed call"); show("vShare"); }
     });
     nativeAutoAnswer();
@@ -2094,6 +2102,16 @@ async function createLink(){
     if(["network","server-error","socket-error","socket-closed"].includes(e.type)){ setSub("Network problem, reconnecting…"); return; }
     setSub("Connection problem (" + e.type + ").");
   });
+}
+// the caller hung up before we answered (PeerJS does not report that by itself)
+function hostCallerGaveUp(pid){
+  const c = curIncoming;
+  if(!c || c.peer !== pid || !incomingActive || localStream) return;
+  c._gone = true; try{ c.close(); }catch(e){}
+  incomingActive = false; curIncoming = null; stopRingtone(); ring(false); clearCallNotification();
+  try{ if(window.TwsNative && TwsNative.stopRing) TwsNative.stopRing(); }catch(e){}
+  histAdd({ r:"missed", name:callerName, link:ringLabel }); callerName = "";
+  setSub("Missed call"); show("vShare");
 }
 function afterHostCall(msg){
   remoteId = null;
@@ -2108,7 +2126,21 @@ function afterHostCall(msg){
 }
 
 /* ================= GUEST ================= */
-let gCancelled = false, gRetry = null, gAgain = null;
+let gCancelled = false, gRetry = null, gAgain = null, gRedial = null, gAcked = false;
+// the caller gave up before Shebi answered: stop his ringing (web page and Android app)
+function guestGaveUp(){
+  try{
+    const p = peer;
+    if(p && !p.destroyed && room){
+      peer = null;                                   // keep this connection alive just long enough to deliver the message
+      const bye = () => { try{ p.destroy(); }catch(e){} };
+      const dc = p.connect(room, { reliable:true });
+      dc.on("open", () => { try{ dc.send({ t:"gcancel" }); }catch(e){} setTimeout(bye, 1500); });
+      setTimeout(bye, 6000);
+    }
+  }catch(e){}
+  try{ const t = new URLSearchParams(location.search).get("n"); if(t) fetch("https://ntfy.sh/" + encodeURIComponent(t) + "/" + ntfySeq(linkKey) + "/clear", { method:"PUT" }); }catch(e){}
+}
 function ntfySeq(k){ return "c-" + String(k || "x").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40); }
 function notifyHost(topic, name, group){
   if(!topic) return;
@@ -2127,6 +2159,7 @@ function clearHostAlert(k){
 // a short message from the host: link disabled / expired, call declined, host busy
 function guestNotice(m){
   if(!m || !m.t || !room || isGroup) return;
+  if(m.t === "ringing"){ gAcked = true; if(!gCancelled && !(call && call._streamed)) setSub("Ringing…"); return; }
   const msgs = {
     revoked:"This link is no longer active. Ask " + HOST_NAME + " for a new one.",
     expired:"This link has expired. Ask " + HOST_NAME + " for a new one.",
@@ -2148,8 +2181,12 @@ function guestSetup(roomId){
   gFields(true); $("gName").value = localStorage.getItem("tws_name") || "";
 
   $("btnCancel").onclick = () => {
-    gCancelled = true; clearTimeout(gRetry);
-    if(call){ call.close(); } else cleanupCall(afterGuestCall, "Call cancelled");
+    gCancelled = true; clearTimeout(gRetry); clearTimeout(gRedial); clearTimeout(ringTimeout);
+    if(call && call._streamed){ call.close(); return; }   // a live call ends the normal way
+    // not answered yet: PeerJS fires no "close" for an unanswered call, so clean up here
+    guestGaveUp();
+    if(call){ call._ignore = true; try{ call.close(); }catch(e){} }
+    cleanupCall(afterGuestCall, "Call cancelled");
   };
 
   $("btnCall").onclick = async () => {
@@ -2171,13 +2208,25 @@ function guestSetup(roomId){
     peer.on("connection", dc => { dc.on("data", guestNotice); });
     const dial = () => {
       if(gCancelled || !peer || peer.destroyed) return;
+      gAcked = false;
       const c = peer.call(roomId, localStream, { sdpTransform, metadata:{ kind:"audio", name:myGuestName, k:linkKey, pin:myPin } });
       bindCall(c, afterGuestCall);
+      // Shebi's phone says "ringing" as soon as the call reaches it. No word in 8 s = the call got lost
+      // (e.g. his app was asleep and just woke up): quietly try again.
+      clearTimeout(gRedial);
+      gRedial = setTimeout(() => {
+        if(gCancelled || gAcked || call !== c || c._streamed) return;
+        let pc = null; try{ pc = c.peerConnection; }catch(e){}
+        if(pc && pc.remoteDescription) return;          // he already answered
+        c._ignore = true; try{ c.close(); }catch(e){} call = null;
+        dial();
+      }, 8000);
     };
     peer.on("open", dial);
     // keep ringing (and retrying) for up to a minute, so a call made while Shebi's page is closed still connects once he opens it
     ringTimeout = setTimeout(() => {
-      gCancelled = true; clearTimeout(gRetry);
+      gCancelled = true; clearTimeout(gRetry); clearTimeout(gRedial);
+      guestGaveUp();
       if(call){ call._ignore = true; try{ call.close(); }catch(e){} }
       cleanupCall(afterGuestCall, HOST_NAME + " didn't answer. Please try again later.");
     }, RING_TIMEOUT_MS);
@@ -2195,7 +2244,7 @@ function guestSetup(roomId){
   };
 }
 function afterGuestCall(msg){
-  clearTimeout(gRetry); clearTimeout(gAgain);
+  clearTimeout(gRetry); clearTimeout(gAgain); clearTimeout(gRedial);
   setSub(msg); show("vGuest");
   $("btnCall").classList.remove("hide"); $("btnCall").disabled = false; setLabel($("btnCall"), "Call again");
   $("btnCancel").classList.add("hide"); gFields(true);
@@ -2267,7 +2316,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.13 · 3 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.14 · 4 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

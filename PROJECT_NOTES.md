@@ -21,14 +21,14 @@ Free link-based calling app (no login, no server cost). Owner: Shabeer PK.
 
 ## TURN relay (v1.12)
 - Free TURN: Open Relay by Metered (https://www.metered.ca/tools/openrelay/), 20 GB/month free, needs free signup + API key.
-  Put the credentials URL in `METERED_URL`. Without it, the old shared `openrelayproject` login is tried (undocumented, may fail).
+  Shebi's own Metered static TURN login is in `CUSTOM_TURN` (global.relay.metered.ca). It is visible in the public page source,
+  so others could use the quota; if usage looks odd, rotate the credential in the Metered dashboard and update `CUSTOM_TURN`.
 - Switch: "Relay server (TURN)" checkbox on the host's My links screen, saved per phone (`tws_turn`, default on).
 - Limit: TURN only gets used when a direct path fails (normal ICE). Relayed minutes are counted per phone per month
   (`tws_turn_use`); after `TURN_MONTH_MIN` (300) new calls are direct-only until next month. Call screen shows "· relay".
 - A call relays if EITHER side allows TURN, so the switch only fully stops relay when guests' phones are also capped/off.
 
 ## To do
-- Paste Open Relay (Metered) free credentials URL into `METERED_URL` in index.html (free account, 20 GB/month)
 - Test native app on more phones; fix anything found
 - Maybe later: custom domain, iOS app (needs Apple Developer account + Mac)
 - Ideas: hold, noise suppression toggle, connection-quality indicator, photo in chat, scheduled calls

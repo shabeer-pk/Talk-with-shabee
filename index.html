@@ -26,8 +26,8 @@
   try{
     var u = new URLSearchParams(location.search), c = u.get("c"); if(!c) return;
     var a = c.split("."); if(a.length < 4) return;
-    var T = { o:"ocean", e:"emerald", g:"graphite", v:"violet", r:"rose", c:"classic" };
-    var q = "?r=tws-" + a[0] + "&n=tws-n-" + a[1] + "&k=" + a[2] + ((a[4] || "").indexOf("G") >= 0 ? "&g=1" : "") + ((a[4] || "").indexOf("P") >= 0 ? "&p=1" : "") + "&th=" + (T[a[3]] || "ocean");
+    var T = { o:"ocean", s:"spatial", e:"emerald", g:"graphite", v:"violet", r:"rose", c:"classic" };
+    var q = "?r=tws-" + a[0] + "&n=tws-n-" + a[1] + "&k=" + a[2] + ((a[4] || "").indexOf("G") >= 0 ? "&g=1" : "") + ((a[4] || "").indexOf("P") >= 0 ? "&p=1" : "") + "&th=" + (/^x[0-9a-f]{6}$/.test(a[3]) ? a[3] : (T[a[3]] || "spatial"));
     history.replaceState(null, "", location.pathname + q);
   }catch(e){}
 })();
@@ -161,7 +161,7 @@
 
   /* ===== group call screen ===== */
   #gTop { position:absolute; top:max(12px, env(safe-area-inset-top)); left:0; right:0; display:flex; justify-content:center; gap:14px; font-size:15px; font-weight:600; text-shadow:0 1px 6px rgba(0,0,0,.7); z-index:2; font-variant-numeric:tabular-nums; }
-  #gGrid { position:absolute; top:max(48px, calc(env(safe-area-inset-top) + 40px)); bottom:104px; left:8px; right:8px; display:grid; gap:8px; grid-template-columns:1fr; grid-auto-rows:1fr; }
+  #gGrid { position:absolute; top:max(48px, calc(env(safe-area-inset-top) + 40px)); bottom:124px; left:8px; right:8px; display:grid; gap:8px; grid-template-columns:1fr; grid-auto-rows:1fr; }
   #gGrid[data-n="3"], #gGrid[data-n="4"] { grid-template-columns:1fr 1fr; }
   @media (orientation:landscape) { #gGrid[data-n="2"] { grid-template-columns:1fr 1fr; } }
   .tile { position:relative; min-height:0; border-radius:22px; overflow:hidden; display:flex; align-items:center; justify-content:center;
@@ -177,7 +177,7 @@
   .tile.bad .nm::after { content:" · reconnecting…"; opacity:.85; }
   #greconn { position:fixed; top:max(54px, calc(env(safe-area-inset-top) + 46px)); left:50%; transform:translateX(-50%); z-index:6; padding:6px 16px; border-radius:20px; background:rgba(0,0,0,.72); font-size:13px; color:#fff; }
   #gSound, #btnSound { margin-top:10px; }
-  #gSound { position:absolute; left:20px; right:20px; bottom:110px; width:auto; z-index:3; }
+  #gSound { position:absolute; left:20px; right:20px; bottom:130px; width:auto; z-index:3; }
 
   /* ===== chat + reactions ===== */
   #chat { position:fixed; left:0; right:0; bottom:0; margin:0 auto; max-width:520px; height:64vh; z-index:80; display:flex; flex-direction:column;
@@ -200,7 +200,7 @@
   .ibtn { width:44px; height:44px; flex:none; border-radius:50%; display:grid; place-items:center; color:#fff; cursor:pointer; border:1px solid var(--line); background:var(--glass2); }
   .ibtn svg { width:20px; height:20px; }
   .ibtn.send { background:linear-gradient(135deg,var(--p1),var(--p2)); border-color:rgba(255,255,255,.35); }
-  #reactBar { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(max(26px, env(safe-area-inset-bottom)) + 70px); z-index:70; display:flex; gap:2px; padding:6px 10px; border-radius:32px;
+  #reactBar { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(max(26px, env(safe-area-inset-bottom)) + 92px); z-index:70; display:flex; gap:2px; padding:6px 10px; border-radius:32px;
               background:rgba(255,255,255,.14); border:1px solid var(--line); box-shadow:inset 0 1px 0 rgba(255,255,255,.4), 0 12px 30px rgba(0,0,0,.4);
               -webkit-backdrop-filter:blur(20px) saturate(150%); backdrop-filter:blur(20px) saturate(150%); animation:sheet .18s ease-out; }
   #reactBar button { background:none; border:0; font-size:27px; padding:4px 6px; cursor:pointer; border-radius:14px; }
@@ -219,7 +219,9 @@
   .sw { width:40px; height:40px; border-radius:50%; border:2px solid rgba(255,255,255,.35); cursor:pointer; padding:0;
         box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 6px 16px rgba(0,0,0,.35); }
   .sw[aria-pressed="true"] { border-color:#fff; box-shadow:0 0 0 3px rgba(255,255,255,.35), inset 0 1px 0 rgba(255,255,255,.5); }
-  .sw:focus-visible { outline:2px solid var(--sun); outline-offset:3px; }
+  .sw.custom { position:relative; overflow:hidden; background:conic-gradient(#ff5d6c,#ffc48a,#9be15d,#2cc4b0,#1a73e8,#7c4dff,#ff5d6c); }
+  .sw.custom input { position:absolute; inset:-8px; width:60px; height:60px; opacity:0; cursor:pointer; }
+  .sw:focus-visible, .sw.custom:focus-within { outline:2px solid var(--sun); outline-offset:3px; }
   .thn { text-align:center; margin-top:6px; }
   #linkList { margin:10px 0 6px; }
   .lk { text-align:left; padding:12px; margin-bottom:10px; border-radius:20px; background:rgba(0,0,0,.22); border:1px solid var(--line); }
@@ -254,11 +256,23 @@
   #chat { -webkit-backdrop-filter:none; backdrop-filter:none; }
   #reactBar { -webkit-backdrop-filter:none; backdrop-filter:none; background:rgba(24,30,44,.82); }
   #reconn { -webkit-backdrop-filter:none; backdrop-filter:none; background:rgba(0,0,0,.7); }
+  /* ===== spatial depth: floating glass panels that tilt a little, buttons that lift off the screen ===== */
+  .card { transform:perspective(1100px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)); transition:transform .18s ease-out;
+          box-shadow:0 40px 90px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.4); }
+  .avatar { box-shadow:inset 0 -12px 26px rgba(0,0,0,.28), inset 0 6px 14px rgba(255,255,255,.32), 0 26px 44px rgba(0,0,0,.4); }
+  .btn { box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 10px 22px rgba(0,0,0,.28); }
+  #ctrls, #gCtrls { left:50%; right:auto; transform:translateX(-50%); width:max-content; max-width:calc(100vw - 16px); padding:10px 12px; border-radius:40px;
+                    background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.26); box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 18px 40px rgba(0,0,0,.45); }
+  .cb { box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 14px 26px rgba(0,0,0,.42); }
+  .tile { box-shadow:0 14px 30px rgba(0,0,0,.35); }
+  .tile.speaking { box-shadow:inset 0 0 0 3px var(--ok), 0 0 26px rgba(var(--glow),.45); }
+  @media (prefers-reduced-motion:reduce) { .card { transform:none !important; transition:none; } }
   @media (max-width:360px) { .cb { width:50px; height:50px; } #ctrls, #gCtrls { gap:6px; } }
 </style>
 <script>
 /* ===== themes: colours are CSS variables. The chosen theme travels inside the call link (&th=...), so callers see the same colours. ===== */
 var THEMES = {
+  spatial: { n:"Spatial",  ink:"#0b1b3a", c1:"#1e9e8a", c2:"#143a5c", c3:"#ff9678", p1:"#2bbfa6", p2:"#157a8c", tint:"#9af0dd", glow:"94,230,200", stage:"#143a5c", sheet1:"rgba(20,58,92,.88)", sheet2:"rgba(8,20,44,.95)", cardfb:"rgba(11,27,58,.92)" },
   ocean:   { n:"Ocean",    ink:"#0a1424", c1:"#1a73e8", c2:"#0b3d91", c3:"#8ab4f8", p1:"#1a73e8", p2:"#1558c0", tint:"#a8c7fa", glow:"138,180,248", stage:"#12305a", sheet1:"rgba(22,40,72,.88)",  sheet2:"rgba(8,16,32,.95)",  cardfb:"rgba(12,24,44,.92)" },
   emerald: { n:"Emerald",  ink:"#07140f", c1:"#12a05c", c2:"#0b5d4b", c3:"#9be15d", p1:"#0b8043", p2:"#07603a", tint:"#a6f0c6", glow:"110,230,160", stage:"#0f3b2b", sheet1:"rgba(20,52,40,.88)",  sheet2:"rgba(6,20,14,.95)",  cardfb:"rgba(10,32,24,.92)" },
   graphite:{ n:"Graphite", ink:"#0e1013", c1:"#3a4152", c2:"#232834", c3:"#8a94a6", p1:"#56627f", p2:"#3d4760", tint:"#c3cad8", glow:"170,180,200", stage:"#232a38", sheet1:"rgba(36,42,54,.9)",   sheet2:"rgba(14,17,22,.96)", cardfb:"rgba(22,26,34,.94)" },
@@ -266,17 +280,29 @@ var THEMES = {
   rose:    { n:"Rose",     ink:"#1a0a12", c1:"#e0356a", c2:"#8a1f4c", c3:"#ffb27a", p1:"#d81b60", p2:"#a3124a", tint:"#ffc2d6", glow:"255,150,190", stage:"#4a1730", sheet1:"rgba(70,24,48,.88)",  sheet2:"rgba(26,8,18,.95)",  cardfb:"rgba(36,12,26,.93)" },
   classic: { n:"Classic",  ink:"#07151f", c1:"#17888a", c2:"#4b36c9", c3:"#ffb27a", p1:"#2cc4b0", p2:"#5b4be0", tint:"#9fe8e0", glow:"120,230,220", stage:"#153a4d", sheet1:"rgba(28,52,70,.86)",  sheet2:"rgba(8,20,30,.94)",  cardfb:"rgba(14,36,48,.92)" }
 };
-var curTheme = "ocean";
+var curTheme = "spatial";
+function hsl2rgb(h,sn,l){ sn/=100; l/=100; var a=sn*Math.min(l,1-l), f=function(n){ var k=(n+h/30)%12; return l-a*Math.max(-1,Math.min(k-3,9-k,1)); }; return [Math.round(f(0)*255),Math.round(f(8)*255),Math.round(f(4)*255)]; }
+function hx(h,sn,l){ return "#" + hsl2rgb(h,sn,l).map(function(v){ return (v<16?"0":"") + v.toString(16); }).join(""); }
+function customTheme(key){          // "x" + 6 hex digits: a theme made from any colour you pick
+  var r=parseInt(key.substr(1,2),16)/255, g=parseInt(key.substr(3,2),16)/255, b=parseInt(key.substr(5,2),16)/255;
+  var mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn, h=0;
+  if(d){ h = mx===r ? ((g-b)/d)%6 : mx===g ? (b-r)/d+2 : (r-g)/d+4; h = (h*60+360)%360; }
+  var gl=hsl2rgb(h,85,72);
+  return { n:"My colour", ink:hx(h,55,8), c1:hx(h,70,42), c2:hx(h,65,24), c3:hx((h+35)%360,85,72), p1:hx(h,72,46), p2:hx(h,70,32), tint:hx(h,90,86), glow:gl.join(","), stage:hx(h,55,20),
+           sheet1:"hsla("+Math.round(h)+",45%,22%,.88)", sheet2:"hsla("+Math.round(h)+",55%,8%,.95)", cardfb:"hsla("+Math.round(h)+",50%,13%,.92)", hex:"#"+key.substr(1) };
+}
+function getTheme(k){ return THEMES[k] ? THEMES[k] : (/^x[0-9a-f]{6}$/.test(k||"") ? customTheme(k) : THEMES.spatial); }
+function themeKey(k){ return THEMES[k] || /^x[0-9a-f]{6}$/.test(k||"") ? k : "spatial"; }
 function applyTheme(k){
-  var t = THEMES[k] ? THEMES[k] : THEMES.ocean; curTheme = THEMES[k] ? k : "ocean";
+  curTheme = themeKey(k); var t = getTheme(curTheme);
   var st = document.documentElement.style;
   ["ink","c1","c2","c3","p1","p2","tint","glow","stage","sheet1","sheet2","cardfb"].forEach(function(n){ st.setProperty("--" + n, t[n]); });
   var m = document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute("content", t.ink);
 }
 (function(){
-  var u = new URLSearchParams(location.search), k = "ocean";
-  if(u.get("r")) k = u.get("th") || "ocean";            // a caller: use the colour that is in the link
-  else { try{ k = localStorage.getItem("tws_theme") || "ocean"; }catch(e){} }   // you: your saved colour
+  var u = new URLSearchParams(location.search), k = "spatial";
+  if(u.get("r")) k = u.get("th") || "spatial";            // a caller: use the colour that is in the link
+  else { try{ k = localStorage.getItem("tws_theme") || "spatial"; }catch(e){} }   // you: your saved colour
   applyTheme(k);
 })();
 </script>
@@ -1669,7 +1695,7 @@ function fmtD(sec){ sec = Math.max(0, sec | 0); return String(Math.floor(sec/60)
 function linkUrl(l){
   const id = localStorage.getItem("tws_id") || "", tp = localStorage.getItem("tws_topic") || "";
   if(id.indexOf("tws-") === 0 && tp.indexOf("tws-n-") === 0){      // short form
-    return location.origin + location.pathname + "?c=" + id.slice(4) + "." + tp.slice(6) + "." + l.k + "." + (curTheme || "ocean").charAt(0) + ((l.type === "group" || l.pin) ? "." + (l.type === "group" ? "G" : "") + (l.pin ? "P" : "") : "");
+    return location.origin + location.pathname + "?c=" + id.slice(4) + "." + tp.slice(6) + "." + l.k + "." + (curTheme.length === 7 ? curTheme : curTheme.charAt(0)) + ((l.type === "group" || l.pin) ? "." + (l.type === "group" ? "G" : "") + (l.pin ? "P" : "") : "");
   }
   return location.origin + location.pathname + "?r=" + id + "&n=" + tp + "&k=" + l.k + (l.type === "group" ? "&g=1" : "") + (l.pin ? "&p=1" : "") + "&th=" + curTheme;
 }
@@ -1760,6 +1786,15 @@ function showHistory(){
   setSub("Call history"); show("vHist");
 }
 
+/* ---- spatial tilt: the home card leans slightly toward the finger or mouse (not during calls, to keep the phone cool) ---- */
+(function(){
+  const card = document.getElementById("card"); if(!card || matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  const set = (rx, ry) => { card.style.setProperty("--rx", rx + "deg"); card.style.setProperty("--ry", ry + "deg"); };
+  window.addEventListener("pointermove", e => { if(e.target.closest && e.target.closest("input,textarea,select")) return; set((-(e.clientY / innerHeight - .5) * 6).toFixed(2), ((e.clientX / innerWidth - .5) * 8).toFixed(2)); }, { passive:true });
+  window.addEventListener("pointerleave", () => set(0, 0));
+  window.addEventListener("pointerup", () => setTimeout(() => set(0, 0), 600));
+})();
+
 /* ---- theme picker ---- */
 function buildThemePickers(){
   ["thCreate","thShare"].forEach(id => {
@@ -1771,12 +1806,18 @@ function buildThemePickers(){
       b.onclick = () => setTheme(key);
       box.appendChild(b);
     });
+    const cw = document.createElement("label"); cw.className = "sw custom"; cw.dataset.th = "custom"; cw.title = "Pick any colour";
+    cw.innerHTML = '<input type="color" aria-label="Pick your own colour" value="#2bbfa6">';
+    const ci = cw.querySelector("input"); ci.oninput = () => setTheme("x" + ci.value.slice(1).toLowerCase());
+    box.appendChild(cw);
   });
   markThemes();
 }
 function markThemes(){
-  document.querySelectorAll(".sw").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.th === curTheme)));
-  document.querySelectorAll(".thn").forEach(n => { n.textContent = THEMES[curTheme].n; });
+  const cu = curTheme.length === 7;
+  document.querySelectorAll(".sw").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.th === (cu ? "custom" : curTheme))));
+  document.querySelectorAll(".sw.custom input").forEach(i => { if(cu) i.value = getTheme(curTheme).hex; });
+  document.querySelectorAll(".thn").forEach(n => { n.textContent = getTheme(curTheme).n; });
 }
 function setTheme(key){
   applyTheme(key);
@@ -2107,7 +2148,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.9 · 1 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.10 · 3 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

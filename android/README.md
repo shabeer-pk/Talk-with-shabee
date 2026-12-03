@@ -8,7 +8,22 @@ The native part adds what a web page cannot do:
 * keeps the call and sound alive when you leave the app, and floats the call in a small window (picture-in-picture)
 * speaker / earpiece / wired / Bluetooth switch (the speaker icon in the call screen)
 
-## Build it (once)
+## Get the app (no Play Store)
+
+Every change to `android/` on `main` builds a signed APK and publishes it on GitHub Releases.
+Download link (always the newest): https://github.com/shabeer-pk/Talk-with-shabee/releases/latest/download/TalkWithShebi.apk
+The website shows a "Download Android app" button on Android phones, and the app shows "Update available" when a newer one is out.
+
+### Signing key (set up once, keep it safe)
+Updates only install over the old app if every APK is signed with the same key. The key lives in GitHub Secrets
+(repo Settings > Secrets and variables > Actions):
+* `SIGN_KEYSTORE_B64` – the keystore file, base64
+* `SIGN_STORE_PASS` – its password (key alias `shebi`, same password)
+
+Keep a backup copy of the keystore and password. If they are lost, phones must uninstall the app once to install a new key's APK.
+Without the secrets, CI still builds an APK (throwaway debug key) as an Actions artifact, but publishes nothing.
+
+## Build it yourself (optional)
 
 1. Install **Android Studio** (https://developer.android.com/studio).
 2. Open this `android` folder: **File > Open** and pick it. Wait for "Gradle sync" to finish (first time takes a few minutes; it downloads what it needs).

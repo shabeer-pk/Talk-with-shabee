@@ -6,8 +6,10 @@ Free link-based calling app (no login, no server cost). Owner: Shabeer PK.
 - Live site: https://shabeer-pk.github.io/Talk-with-shabee/ (GitHub Pages, main branch)
 - Repo: https://github.com/shabeer-pk/Talk-with-shabee
 - Web app: `index.html` (single file) + `sw.js`, `manifest.webmanifest`, icons
-- Android app: `android/` (Kotlin WebView + ntfy listener). APK is built by GitHub Actions
-  (Actions tab -> "Build Android APK" -> Artifacts -> TalkWithShebi-debug-apk)
+- Android app: `android/` (Kotlin WebView + ntfy listener). Not on Play Store (owner's choice): CI builds a signed APK
+  and publishes it on GitHub Releases (tag `android-v<versionCode>`, versionCode = 100 + run number).
+  Download: https://github.com/shabeer-pk/Talk-with-shabee/releases/latest/download/TalkWithShebi.apk
+  Signing key in GitHub Secrets `SIGN_KEYSTORE_B64` + `SIGN_STORE_PASS` (alias `shebi`); see android/README.md
 
 ## How it works
 - WebRTC via PeerJS; 1:1 and group calls (up to 4, host + guests mesh)
@@ -17,6 +19,7 @@ Free link-based calling app (no login, no server cost). Owner: Shabeer PK.
 ## Versions
 - v1.6 group-call robustness, v1.7 UI features, v1.8 permissions, v1.9 native hooks + android/
 - v1.10 spatial look + custom colour, v1.11 ring sounds + call sounds, CI APK build
+- v1.13 self-hosted Android releases: signed APK on GitHub Releases, download button, in-app update notice
 - v1.12 TURN relay switch (on/off in My links screen) + monthly relay limit
 
 ## TURN relay (v1.12)

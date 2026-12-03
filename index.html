@@ -385,6 +385,9 @@ function applyTheme(k){
     <div class="fld" style="margin-top:16px"><span>Theme colour</span>
       <div class="themes" id="thShare" role="group" aria-label="Theme colour"></div><div class="note thn"></div>
     </div>
+    <label class="fld" style="margin-top:14px"><span>Ring sound (when someone calls you)</span>
+      <select id="selRing" aria-label="Ring sound"></select>
+    </label>
     <div class="note">Links you already sent keep their old colour. Copy a link again to share the new colour.</div>
     <div class="note">To get alerts while this page is closed, install the ntfy app and subscribe to<br><b id="topicBox"></b></div>
   </div>
@@ -687,23 +690,56 @@ function newPeer(id){
 }
 
 /* ---------- ringtone (generated WAV played through an <audio> element) ---------- */
-function makeRingUrl(){
-  const sr = 16000, n = sr * 2, buf = new ArrayBuffer(44 + n*2), v = new DataView(buf);
+var RINGS = { classic:"Classic phone", chime:"Soft chime", marimba:"Marimba", digital:"Digital" };
+function makeRingUrl(style){
+  style = style || "classic";
+  const sr = 16000, n = sr * 3, buf = new ArrayBuffer(44 + n*2), v = new DataView(buf);
   const w = (o, str) => { for(let i=0;i<str.length;i++) v.setUint8(o+i, str.charCodeAt(i)); };
   w(0,"RIFF"); v.setUint32(4,36+n*2,true); w(8,"WAVE"); w(12,"fmt "); v.setUint32(16,16,true); v.setUint16(20,1,true);
   v.setUint16(22,1,true); v.setUint32(24,sr,true); v.setUint32(28,sr*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
   w(36,"data"); v.setUint32(40,n*2,true);
-  const bursts = [[0,0.4],[0.55,0.95]];
+  // each note: [start s, length s, frequency Hz, loudness]
+  const S = {
+    classic: { notes:[[0,.4,440,1],[0,.4,480,1],[.55,.4,440,1],[.55,.4,480,1]], kind:"flat" },
+    chime:   { notes:[[0,.9,784,1],[.28,.9,988,.9],[.56,1.3,1319,.8]], kind:"bell" },
+    marimba: { notes:[[0,.45,659,1],[.22,.45,784,1],[.44,.45,988,1],[.66,.6,784,1],[1.5,.45,659,.9],[1.72,.45,784,.9],[1.94,.45,988,.9],[2.16,.6,1319,.9]], kind:"bell" },
+    digital: { notes:[[0,.12,1000,1],[.2,.12,1000,1],[.4,.12,1000,1],[1,.12,1000,1],[1.2,.12,1000,1],[1.4,.12,1000,1]], kind:"flat" }
+  }[RINGS[style] ? style : "classic"];
   for(let i=0;i<n;i++){
-    const t = i/sr; let env = 0;
-    for(const [a0,a1] of bursts){ if(t>=a0 && t<a1) env = Math.min(1,(t-a0)/0.02,(a1-t)/0.02); }
-    const smp = env * 0.5 * (Math.sin(2*Math.PI*440*t) + Math.sin(2*Math.PI*480*t)) / 2;
-    v.setInt16(44+i*2, Math.round(smp*32767), true);
+    const t = i/sr; let x = 0;
+    for(const [a0,len,f,g] of S.notes){
+      const u = t - a0; if(u < 0 || u > len) continue;
+      let env, sig;
+      if(S.kind === "bell"){ env = Math.min(1, u/0.006) * Math.exp(-u*5.5); sig = Math.sin(2*Math.PI*f*u) + .3*Math.sin(2*Math.PI*f*2*u)*Math.exp(-u*9); }
+      else { env = Math.min(1, u/0.02, (len-u)/0.02); sig = Math.sin(2*Math.PI*f*u); }
+      x += env * g * sig;
+    }
+    x = Math.max(-1, Math.min(1, x * (S.kind === "bell" ? .42 : .28)));
+    v.setInt16(44+i*2, Math.round(x*32767), true);
   }
   return URL.createObjectURL(new Blob([buf], { type:"audio/wav" }));
 }
 const ringAudio = $("ringAudio");
-try{ ringAudio.src = makeRingUrl(); ringAudio.loop = true; }catch(e){}
+let curRing = "chime"; try{ curRing = localStorage.getItem("tws_ring") || "chime"; }catch(e){} if(!RINGS[curRing]) curRing = "chime";
+function setRingStyle(k, preview){
+  curRing = RINGS[k] ? k : "chime"; try{ localStorage.setItem("tws_ring", curRing); }catch(e){}
+  try{ ringAudio.pause(); ringAudio.src = makeRingUrl(curRing); ringAudio.loop = true; if(preview){ ringAudio.currentTime = 0; ringAudio.volume = .8; ringAudio.play().catch(()=>{}); setTimeout(() => { if(!incomingActive) { try{ ringAudio.pause(); }catch(e){} } }, 2600); } }catch(e){}
+}
+setRingStyle(curRing, false);
+/* short call sounds: connected, ended, someone joined / left */
+var cueLast = {};
+function cue(kind){
+  const now = Date.now(); if(cueLast[kind] && now - cueLast[kind] < 2500) return; cueLast[kind] = now;
+  try{
+    const ctx = ensureCtx(); if(!ctx) return;
+    const seq = { connect:[[660,0],[880,.13]], end:[[520,0],[390,.15]], join:[[740,0]], leave:[[500,0]] }[kind]; if(!seq) return;
+    seq.forEach(([f,d]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t0 = ctx.currentTime + d;
+      o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(.22, t0 + .02); g.gain.exponentialRampToValueAtTime(.0001, t0 + .22);
+      o.connect(g); g.connect(ctx.destination); o.start(t0); o.stop(t0 + .25);
+    });
+  }catch(e){}
+}
 let ringVib = null, baseTitle = document.title;
 function startRingtone(){
   try{ ringAudio.currentTime = 0; ringAudio.muted = false; ringAudio.volume = 1; const p = ringAudio.play(); if(p && p.catch) p.catch(()=>{}); }catch(e){}
@@ -833,6 +869,7 @@ function finishRejoin(c2, st, onEnd){
 }
 
 function cleanupCall(onEnd, msg){
+  cue("end");
   endRejoin(); ending = false; peerBye = false;
   clearTimeout(ringTimeout); clearInterval(timerInt); stopRingtone(); ring(false); clearMeters(); endVideo(); clearChat(); $("stage").classList.add("hide");
   if(localStream){ localStream.getTracks().forEach(t=>t.stop()); localStream=null; }
@@ -890,6 +927,7 @@ addEventListener("pagehide", e => {
 document.addEventListener("visibilitychange", () => { if(!document.hidden && peer && peer.disconnected && !peer.destroyed){ try{ peer.reconnect(); }catch(e){} }
   if(!document.hidden && inCall()){ keepAwake(); ensureCtx(); const r = $("remote"); if(r.paused && r.srcObject) r.play().catch(()=>{}); } });
 function setMedia(){
+  cue("connect");
   try{ if(window.TwsNative) TwsNative.callStarted(); }catch(e){}
   try{
     if(!("mediaSession" in navigator)) return;
@@ -1169,7 +1207,7 @@ function speakWatch(stream, tile){
   }catch(e){}
 }
 function gAttachAudio(e, stream){
-  if(!e.audio){ e.audio = document.createElement("audio"); e.audio.autoplay = true; e.audio.setAttribute("playsinline",""); $("gAudio").appendChild(e.audio); }
+  if(!e.audio){ cue("join"); e.audio = document.createElement("audio"); e.audio.autoplay = true; e.audio.setAttribute("playsinline",""); $("gAudio").appendChild(e.audio); }
   e.audio.srcObject = stream;
   if(OUT.id && e.audio.setSinkId) e.audio.setSinkId(OUT.id).catch(()=>{});
   e.audio.play().catch(() => { $("gSound").classList.remove("hide"); });
@@ -1177,7 +1215,7 @@ function gAttachAudio(e, stream){
 }
 $("gSound").onclick = () => { ensureCtx(); G.peers.forEach(e => { if(e.audio) e.audio.play().catch(()=>{}); }); $("gSound").classList.add("hide"); };
 function gRemove(id){
-  const e = G.peers.get(id); if(!e) return;
+  const e = G.peers.get(id); if(!e) return; cue("leave");
   if(e.tile && e.tile.classList.contains("focus")) $("gGrid").classList.remove("focusing");
   G.peers.delete(id);
   [e.call, e.vin, e.vout].forEach(c => { if(c){ c._ignore = true; try{ c.close(); }catch(x){} } });
@@ -1342,6 +1380,7 @@ function gStopCam(){
   setIc($("gCam"), "videooff"); $("gCam").classList.remove("off"); $("gFlip").classList.add("hide");
 }
 function gEnd(){
+  cue("end");
   G.live = false; leaveMini(); clearMedia();
   clearInterval(G.hb); clearInterval(G.wd); clearInterval(G.rejoinT); G.rejoining = false; $("greconn").classList.add("hide");
   clearInterval(G.timerInt); G.timers.forEach(clearInterval); G.timers = [];
@@ -1795,6 +1834,14 @@ function showHistory(){
   window.addEventListener("pointerup", () => setTimeout(() => set(0, 0), 600));
 })();
 
+/* ---- ring sound picker ---- */
+(function(){
+  const sel = $("selRing"); if(!sel) return;
+  Object.keys(RINGS).forEach(k => { const o = document.createElement("option"); o.value = k; o.textContent = RINGS[k]; sel.appendChild(o); });
+  sel.value = curRing;
+  sel.onchange = () => { ensureCtx(); setRingStyle(sel.value, true); };
+})();
+
 /* ---- theme picker ---- */
 function buildThemePickers(){
   ["thCreate","thShare"].forEach(id => {
@@ -2148,7 +2195,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.10 · 3 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.11 · 3 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

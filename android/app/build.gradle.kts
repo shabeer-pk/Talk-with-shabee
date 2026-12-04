@@ -1,3 +1,5 @@
+import java.net.URLEncoder
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -12,7 +14,7 @@ val personId = System.getenv("PERSON_ID")?.trim()?.takeIf { it.matches(Regex("[a
 val personName = (System.getenv("PERSON_NAME") ?: "").trim().replace("\"", "").take(20)
 val appTitle = if (personId != null) "Talk with $personName" else "Talk with Shebi"
 val appUrl = "https://shabeer-pk.github.io/Talk-with-shabee/" +
-    (if (personId != null) "?me=" + java.net.URLEncoder.encode(personName, "UTF-8") else "")
+    (if (personId != null) "?me=" + URLEncoder.encode(personName, "UTF-8") else "")
 
 android {
     namespace = "com.shebi.talk"

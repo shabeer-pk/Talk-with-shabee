@@ -19,7 +19,7 @@ Free link-based calling app (no login, no server cost). Owner: Shabeer PK.
 ## Versions
 - v1.6 group-call robustness, v1.7 UI features, v1.8 permissions, v1.9 native hooks + android/
 - v1.10 spatial look + custom colour, v1.11 ring sounds + call sounds, CI APK build
-- v1.16 one app per person: `android/people.json` [{id,name}] -> CI builds `com.shebi.talk.<id>` "Talk with <name>" (installs next to Shebi's), opens site with `?me=<name>` (own identity, no admin password), links carry `&h=<name>`; releases `android-<id>-v<code>` (not marked latest); each app updates from its own tag prefix
+- v1.16 one app for everyone: a new phone first asks "Your name" (saved as `tws_me`, own identity, no password; "Shebi? Sign in here" for the owner); name editable via "Change" on the links screen; links carry `&h=<name>` so callers see "Call <name>". Owner's links unchanged (no h).
 - v1.15 disabled/expired link never rings (guest pings ntfy only if the host page didn't reply in 3 s; app gets live link list via `TwsNative.setLinks` and ignores others); group guest sends `bye` so tiles go at once
 - v1.14 call fixes: guest Cancel now really cancels (and stops Shebi's ring, web + app via ntfy clear); host acks with "ringing", guest redials after 8 s without ack; app Answer answers a call already on the page
 - v1.13 self-hosted Android releases: signed APK on GitHub Releases, download button, in-app update notice

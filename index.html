@@ -330,6 +330,14 @@ function applyTheme(k){
     <label class="chk"><input type="checkbox" id="lgKeep" checked><span>Keep me signed in on this phone</span></label>
     <button class="btn primary" id="btnLogin" type="submit" data-i="lock">Sign in</button>
     <div class="note" id="lgMsg" role="status"></div>
+    <button class="btn ghost" id="btnNotOwner" type="button" data-i="back">Not Shebi? Use your own name</button>
+  </form>
+  <form id="vMine" class="hide" autocomplete="on">
+    <input class="txt" id="meName" placeholder="Your name" maxlength="20" autocomplete="name">
+    <button class="btn primary" id="btnMine" type="submit" data-i="phone">Start</button>
+    <div class="note">People who call you will see this name. You can change it later. Free, no account: your links, calls and history stay on this phone.</div>
+    <div class="note" id="meMsg" role="status"></div>
+    <button class="btn ghost" id="btnOwner" type="button" data-i="lock">Shebi? Sign in here</button>
   </form>
   <form id="vSetup" class="hide" autocomplete="off">
     <input class="txt" id="suUser" placeholder="Choose a username" autocapitalize="none" spellcheck="false">
@@ -377,6 +385,7 @@ function applyTheme(k){
 
   <!-- HOST: my links -->
   <div id="vShare" class="hide">
+    <div class="note hide" id="meRow" style="margin:0 0 10px">Your name: <b id="meNow"></b> · <a href="#" id="btnEditName" style="color:inherit">Change</a></div>
     <button class="btn tint hide" id="btnAlerts" data-i="bell">Turn on ring sound and alerts</button>
     <div id="linkList"></div>
     <div class="row2 sp">
@@ -499,12 +508,6 @@ function applyTheme(k){
 /* ================= CONFIG ================= */
 const OWNER_NAME = "Shebi";       // the admin (password) account
 // Whose app is this? A guest page takes the name from the link (&h=); anyone else who set up their own copy has it saved.
-(() => {   // a person's own Android app opens the page as ?me=<their name>
-  try{
-    const q = new URLSearchParams(location.search), me = (q.get("me") || "").trim().replace(/\s+/g, " ").slice(0, 20);
-    if(me && !q.get("r") && !q.get("c")){ localStorage.setItem("tws_me", me); q.delete("me"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "")); }
-  }catch(e){}
-})();
 let HOST_NAME = (() => {
   try{
     const q = new URLSearchParams(location.search);
@@ -512,6 +515,7 @@ let HOST_NAME = (() => {
     return (localStorage.getItem("tws_me") || "").trim().slice(0, 20) || OWNER_NAME;
   }catch(e){ return OWNER_NAME; }
 })();
+function paintAv(n){ try{ document.querySelector("#av span").textContent = ((n || HOST_NAME || "?").trim().charAt(0) || "?").toUpperCase(); }catch(e){} }
 function ownName(){ try{ return (localStorage.getItem("tws_me") || "").trim(); }catch(e){ return ""; } }
 const ADMIN_PIN = "";            // set e.g. "4821" to require a PIN before creating links ("" = off)
 // FREE TURN relay (Open Relay by Metered: free account, 20 GB/month).
@@ -634,7 +638,7 @@ document.querySelectorAll("[data-i]").forEach(el => {
 });
 ["btnChat","gChat"].forEach(id => { const b = document.createElement("b"); b.className = "badge hide"; $(id).appendChild(b); });
 
-const views = ["vLogin","vSetup","vCreate","vShare","vHist","vGuest","vIncoming"];
+const views = ["vMine","vLogin","vSetup","vCreate","vShare","vHist","vGuest","vIncoming"];
 function show(v){ views.forEach(x => $(x).classList.toggle("hide", x !== v)); }
 function setSub(t){ $("sub").textContent = t; }
 let toastT = null;
@@ -1590,7 +1594,7 @@ let myPin = "";
 function gFields(on){ $("gName").classList.toggle("hide", !on); $("gPin").classList.toggle("hide", !(on && linkPin)); }
 function needPin(){ myPin = ($("gPin").value || "").replace(/\D/g, "").slice(0, 6); if(linkPin && myPin.length < 4){ setSub("Enter the PIN you were given (4 to 6 digits)"); $("gPin").focus(); return true; } return false; }
 function guestGroupSetup(roomId){
-  $("title").textContent = "Group call with " + HOST_NAME;
+  $("title").textContent = "Group call with " + HOST_NAME; paintAv();
   setSub("Enter your name and tap Join (up to " + GMAX + " people)");
   show("vGuest");
   gFields(true); $("gName").value = localStorage.getItem("tws_name") || "";
@@ -1745,6 +1749,8 @@ async function deriveHash(user, pass, saltHex){
 function isAuthed(){ return !!ADMIN_HASH && (localStorage.getItem("tws_auth") === ADMIN_HASH || sessionStorage.getItem("tws_auth") === ADMIN_HASH); }
 function showLogin(){
   setSub("Sign in to manage your call links"); show("vLogin");
+  $("btnNotOwner").onclick = () => showMine();
+  $("title").textContent = "Talk with " + OWNER_NAME; paintAv(OWNER_NAME);
   let fails = +sessionStorage.getItem("tws_fails") || 0, lockUntil = +sessionStorage.getItem("tws_lock") || 0;
   $("vLogin").onsubmit = async e => {
     e.preventDefault();
@@ -1788,6 +1794,39 @@ function showSetup(){
     }catch(err){ $("suMsg").textContent = "This browser cannot create the login. Open the page over HTTPS."; }
     $("btnSetup").disabled = false;
   };
+}
+function showMine(){
+  const editing = hostStarted;                         // "Change" on the links screen reuses this form
+  setSub(editing ? "Change your name" : "Type your name to get your own calling links"); show("vMine");
+  if(!editing){ $("title").textContent = "Talk"; paintAv("T"); }
+  $("meName").value = editing ? ownName() : ""; $("meMsg").textContent = "";
+  $("btnOwner").classList.toggle("hide", editing);
+  setLabel($("btnMine"), editing ? "Save" : "Start");
+  $("btnOwner").onclick = () => { $("title").textContent = "Talk with " + OWNER_NAME; paintAv(OWNER_NAME); showLogin(); };
+  $("vMine").onsubmit = e => {
+    e.preventDefault();
+    const n = cleanName($("meName").value);
+    const bad = nameProblem(n); if(bad){ $("meMsg").textContent = bad; return; }
+    try{ localStorage.setItem("tws_me", n); }catch(x){}
+    HOST_NAME = n; $("title").textContent = "Talk with " + n; paintAv();
+    if(editing){
+      showMeRow(); renderLinks(true); setSub("Waiting for a call…"); show("vShare");
+      toast("Name changed. Copy your links again so people see the new name.", 6000);
+      return;
+    }
+    hostStart();
+  };
+}
+function cleanName(v){ return String(v || "").trim().replace(/\s+/g, " ").slice(0, 20); }
+function nameProblem(n){
+  if(n.length < 2) return "Type your name (at least 2 letters).";
+  if(n.toLowerCase() === OWNER_NAME.toLowerCase()) return "That name is taken. Add your surname or a nickname.";
+  return "";
+}
+function showMeRow(){
+  const r = $("meRow"); if(!r) return;
+  const n = ownName(); r.classList.toggle("hide", !n);
+  if(n){ $("meNow").textContent = n; $("btnEditName").onclick = e => { e.preventDefault(); if(!busy()) showMine(); }; }
 }
 function signOut(){
   localStorage.removeItem("tws_auth"); sessionStorage.removeItem("tws_auth"); localStorage.removeItem("tws_me");
@@ -1977,15 +2016,17 @@ $("btnInstall").onclick = async () => { if(!deferredInstall) return; try{ deferr
 
 let hostStarted = false;
 function hostSetup(){
-  $("title").textContent = "Talk with " + HOST_NAME;
-  if(ownName()){ hostStart(); return; }                                   // someone who set up their own copy
+  $("title").textContent = "Talk with " + HOST_NAME; paintAv();
+  if(ownName()){ hostStart(); return; }                                   // anyone using the app with their own name
+  if(!isAuthed()){ showMine(); return; }                                  // new phone: ask for a name (Shebi can sign in from there)
   if(!ADMIN_HASH){ showSetup(); return; }
   if(!isAuthed()){ showLogin(); return; }
   hostStart();
 }
 function hostStart(){
   if(hostStarted) return; hostStarted = true;
-  $("vLogin").classList.add("hide"); $("vSetup").classList.add("hide");
+  $("vLogin").classList.add("hide"); $("vSetup").classList.add("hide"); $("vMine").classList.add("hide");
+  showMeRow();
   if(ADMIN_HASH){ $("btnSignOut").classList.remove("hide"); $("btnSignOut").onclick = signOut; }
   ["tws_mode","tws_exp","tws_type"].forEach(k => localStorage.removeItem(k));   // settings of the old single-link version
   if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
@@ -2205,7 +2246,7 @@ function guestNotice(m){
 }
 function guestSetup(roomId){
   if(isGroup){ guestGroupSetup(roomId); return; }
-  $("title").textContent = "Call " + HOST_NAME;
+  $("title").textContent = "Call " + HOST_NAME; paintAv();
   setSub("Enter your name and tap the button to start an audio call");
   setLabel($("btnCall"), "Call " + HOST_NAME);
   show("vGuest");

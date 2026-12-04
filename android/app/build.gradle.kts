@@ -1,5 +1,3 @@
-import java.net.URLEncoder
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,23 +7,13 @@ plugins {
 val runNo = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
 // Release signing key comes from GitHub Secrets (see android/README.md). Same key every time = updates install cleanly.
 val signFile = System.getenv("SIGN_STORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
-// One app per person (android/people.json): CI sets PERSON_ID / PERSON_NAME. Empty = Shebi's own app.
-val personId = System.getenv("PERSON_ID")?.trim()?.takeIf { it.matches(Regex("[a-z0-9]{2,20}")) }
-val personName = (System.getenv("PERSON_NAME") ?: "").trim().replace("\"", "").take(20)
-val appTitle = if (personId != null) "Talk with $personName" else "Talk with Shebi"
-val appUrl = "https://shabeer-pk.github.io/Talk-with-shabee/" +
-    (if (personId != null) "?me=" + URLEncoder.encode(personName, "UTF-8") else "")
 
 android {
     namespace = "com.shebi.talk"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = if (personId != null) "com.shebi.talk.$personId" else "com.shebi.talk"   // installs next to Shebi's app
-        resValue("string", "app_name", appTitle)
-        buildConfigField("String", "APP_URL", "\"$appUrl\"")
-        buildConfigField("String", "APP_TITLE", "\"$appTitle\"")
-        buildConfigField("String", "TAG_PREFIX", "\"android-" + (personId?.let { "$it-" } ?: "") + "v\"")
+        applicationId = "com.shebi.talk"
         minSdk = 26
         targetSdk = 34
         versionCode = 100 + runNo

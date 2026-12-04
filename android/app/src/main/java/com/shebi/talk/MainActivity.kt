@@ -102,26 +102,17 @@ class MainActivity : AppCompatActivity() {
                 c.setRequestProperty("Accept", "application/vnd.github+json")
                 val body = c.inputStream.bufferedReader().use { it.readText() }
                 prefs.edit().putLong(Cfg.KEY_UPD_CHECK, now).apply()
-                // newest release of THIS app (Shebi's: android-v<code>, a person's: android-<id>-v<code>)
-                val arr = org.json.JSONArray(body)
-                var j: JSONObject? = null
-                for (i in 0 until arr.length()) {
-                    val r = arr.getJSONObject(i)
-                    if (r.optString("tag_name").startsWith(BuildConfig.TAG_PREFIX)) { j = r; break }
-                }
-                if (j == null) return@Thread
-                val code = j.optString("tag_name").removePrefix(BuildConfig.TAG_PREFIX).toIntOrNull() ?: return@Thread
+                val j = JSONObject(body)
+                val code = j.optString("tag_name").substringAfter("android-v", "").toIntOrNull() ?: return@Thread
                 if (code <= BuildConfig.VERSION_CODE) return@Thread
                 val name = j.optString("name").ifBlank { "a new version" }
-                val assets = j.optJSONArray("assets")
-                val apk = assets?.takeIf { it.length() > 0 }?.getJSONObject(0)?.optString("browser_download_url") ?: return@Thread
                 runOnUiThread {
                     if (isFinishing || inCall) return@runOnUiThread
                     AlertDialog.Builder(this)
                         .setTitle("Update available")
                         .setMessage("$name is ready. Download and install it? (Your links and settings stay.)")
                         .setPositiveButton("Download") { _, _ ->
-                            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apk))) } catch (e: Exception) { }
+                            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Cfg.APK_URL))) } catch (e: Exception) { }
                         }
                         .setNegativeButton("Later", null)
                         .show()

@@ -14,11 +14,6 @@ Every change to `android/` on `main` builds a signed APK and publishes it on Git
 Download link (always the newest): https://github.com/shabeer-pk/Talk-with-shabee/releases/latest/download/TalkWithShebi.apk
 The website shows a "Download Android app" button on Android phones, and the app shows "Update available" when a newer one is out.
 
-### An app for another person
-Add them to `android/people.json`, e.g. `[{"id":"anu","name":"Anu"}]` (id: 2-20 lowercase letters/digits, never change it).
-The next build makes "Talk with Anu" (`com.shebi.talk.anu`), which installs next to Shebi's app and has its own links,
-alerts and history. Download: Releases > newest `android-anu-v…` > `TalkWith-anu.apk`. It updates itself from those releases.
-
 ### Signing key (set up once, keep it safe)
 Updates only install over the old app if every APK is signed with the same key. The key lives in GitHub Secrets
 (repo Settings > Secrets and variables > Actions):

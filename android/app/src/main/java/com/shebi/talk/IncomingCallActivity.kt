@@ -35,7 +35,7 @@ class IncomingCallActivity : Activity() {
             setBackgroundColor(Color.parseColor("#0B1D2E"))
             setPadding(dp(24), dp(96), dp(24), dp(72))
         }
-        root.addView(label(BuildConfig.APP_TITLE, 15f, Color.parseColor("#9FB4C8"), false))
+        root.addView(label("Talk with Shebi", 15f, Color.parseColor("#9FB4C8"), false))
         root.addView(label("Incoming call", 22f, Color.WHITE, false).apply { setPadding(0, dp(10), 0, 0) })
         root.addView(label(title, 30f, Color.WHITE, true).apply { setPadding(0, dp(28), 0, 0) })
         root.addView(android.view.View(this), LinearLayout.LayoutParams(0, 0, 1f))

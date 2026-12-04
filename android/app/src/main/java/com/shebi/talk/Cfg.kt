@@ -1,10 +1,11 @@
 package com.shebi.talk
 
 object Cfg {
-    val APP_URL: String = BuildConfig.APP_URL   // Shebi's app, or ...?me=<name> for a person's own app
+    const val APP_URL = "https://shabeer-pk.github.io/Talk-with-shabee/"
     const val APP_HOST = "shabeer-pk.github.io"
     const val PREFS = "talk"
-    const val RELEASES_API = "https://api.github.com/repos/shabeer-pk/Talk-with-shabee/releases?per_page=60"
+    const val RELEASES_API = "https://api.github.com/repos/shabeer-pk/Talk-with-shabee/releases/latest"
+    const val APK_URL = "https://github.com/shabeer-pk/Talk-with-shabee/releases/latest/download/TalkWithShebi.apk"
     const val KEY_UPD_CHECK = "updCheck"
     const val KEY_LINKS = "links"   // JSON [{k, exp}] of links that may ring, set by the web page
     const val KEY_TOPIC = "topic"

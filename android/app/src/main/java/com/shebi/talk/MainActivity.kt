@@ -229,6 +229,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun isNative(): Boolean = true
         @JavascriptInterface fun appVersion(): String = BuildConfig.VERSION_NAME
         @JavascriptInterface fun stopRing() { Ringer.stop(this@MainActivity) }
+        @JavascriptInterface fun setLinks(json: String) { prefs.edit().putString(Cfg.KEY_LINKS, json).apply() }
 
         @JavascriptInterface fun setTopic(topic: String) {
             if (topic.isBlank() || topic == prefs.getString(Cfg.KEY_TOPIC, "")) { runOnUiThread { startListenerIfReady() }; return }

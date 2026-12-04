@@ -91,10 +91,25 @@ class ListenerService : Service() {
             p.edit().putString(Cfg.KEY_LAST_ID, id).putLong(Cfg.KEY_SINCE, time).apply()
             if (System.currentTimeMillis() / 1000 - time > Cfg.RING_SECONDS) return      // old message replayed after a reconnect
             if (Cfg.visible || Cfg.inCall) return                                           // the open app / current call deals with it
+            if (!linkMayRing(p.getString(Cfg.KEY_LINKS, null), o.optString("sequence_id"))) return  // disabled / expired link: stay quiet
             val title = o.optString("title").ifBlank { "Incoming call" }.replace("📞", "").trim()
             Ringer.start(this, title)
         } catch (e: Exception) { }
     }
 
-    private fun sleep(ms: Long) { try { Thread.sleep(ms) } catch (e: InterruptedException) { } }
+    /** The page tells us which links are live. A call on any other link must not ring. Unknown list (old page) = ring. */
+    private fun linkMayRing(json: String?, seq: String): Boolean {
+        if (json.isNullOrBlank() || !seq.startsWith("c-")) return true
+        return try {
+            val k = seq.removePrefix("c-")
+            val a = org.json.JSONArray(json)
+            val now = System.currentTimeMillis()
+            (0 until a.length()).any { i ->
+                val l = a.getJSONObject(i)
+                l.optString("k") == k && (l.optLong("exp", 0L) == 0L || now < l.optLong("exp"))
+            }
+        } catch (e: Exception) { true }
+    }
+
+        private fun sleep(ms: Long) { try { Thread.sleep(ms) } catch (e: InterruptedException) { } }
 }

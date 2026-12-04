@@ -978,7 +978,7 @@ addEventListener("beforeunload", e => { if(inCall()){ e.preventDefault(); e.retu
 addEventListener("pagehide", e => {
   if(e.persisted) return;
   try{
-    if(G.live){ if(!G.isHost && G.hostDc){ G.hostDc.close(); } }
+    if(G.live){ if(!G.isHost && G.hostDc){ try{ G.hostDc.send({ t:"bye" }); }catch(x){} G.hostDc.close(); } else if(G.isHost) G.members.forEach(m => { try{ m.dc.send({ t:"end" }); }catch(x){} }); }
     else if(call){ netSend({ t:"bye" }); }
   }catch(x){}
 });
@@ -1541,7 +1541,8 @@ function gGuestMsg(msg){
   if(msg.t === "pong") return;
   if(msg.t === "left"){ gRemove(String(msg.id || "")); return; }
   if(msg.t === "end"){ gGuestEnd(HOST_NAME + " ended the call."); return; }
-  if(msg.t === "wait"){ setSub("Waiting for " + HOST_NAME + " to answer…"); }
+  if(msg.t !== "ping") gAcked = true;
+  if(msg.t === "wait"){ setSub("Ringing… waiting for " + HOST_NAME + " to answer"); }
   else if(msg.t === "revoked"){ gGuestEnd("This link is no longer active. Ask " + HOST_NAME + " for a new one."); }
   else if(msg.t === "expired"){ gGuestEnd("This link has expired. Ask " + HOST_NAME + " for a new one."); }
   else if(msg.t === "go"){
@@ -1560,8 +1561,10 @@ function gGuestMsg(msg){
 }
 function gGuestEnd(msg){
   clearTimeout(ringTimeout); clearTimeout(gRetry); clearTimeout(gAgain);
+  try{ if(G.hostDc && G.hostDc.open) G.hostDc.send({ t:"bye" }); }catch(e){}   // host removes us right away
+  const hd = G.hostDc; G.hostDc = null;
   gCancelled = true; ring(false); gEnd(); G.rejoining = false;
-  if(peer){ try{ peer.destroy(); }catch(e){} peer = null; }
+  if(peer){ const p = peer; peer = null; setTimeout(() => { try{ if(hd) hd.close(); }catch(e){} try{ p.destroy(); }catch(e){} }, 700); }
   setSub(msg); show("vGuest");
   $("btnCall").classList.remove("hide"); $("btnCall").disabled = false; setLabel($("btnCall"), "Join again");
   $("btnCancel").classList.add("hide"); gFields(true);
@@ -1577,7 +1580,7 @@ function guestGroupSetup(roomId){
   gFields(true); $("gName").value = localStorage.getItem("tws_name") || "";
   setLabel($("btnCall"), "Join call");
 
-  $("btnCancel").onclick = () => gGuestEnd("Cancelled.");
+  $("btnCancel").onclick = () => { clearMyAlert(); gGuestEnd("Cancelled."); };
   $("btnCall").onclick = async () => {
     if(needPin()) return;
     G.myName = ($("gName").value || "Guest").trim().slice(0, 20) || "Guest";
@@ -1588,12 +1591,13 @@ function guestGroupSetup(roomId){
     gCancelled = false; G.isHost = false;
     setSub("Joining…"); ring(true);
     const topic = new URLSearchParams(location.search).get("n");
-    notifyHost(topic, G.myName, true);
+    gAcked = false;
+    setTimeout(() => { if(!gCancelled && !gAcked && !G.live) notifyHost(topic, G.myName, true); }, 3000);
     gAgain = setTimeout(() => { if(!gCancelled && !G.live) notifyHost(topic, G.myName, true); }, 20000);
     $("btnCall").classList.add("hide"); gFields(false); $("btnCancel").classList.remove("hide");
 
     G.room = roomId; gConnect(roomId);
-    ringTimeout = setTimeout(() => { if(!G.live) gGuestEnd(HOST_NAME + " didn't answer. Please try again later."); }, RING_TIMEOUT_MS);
+    ringTimeout = setTimeout(() => { if(!G.live){ clearMyAlert(); gGuestEnd(HOST_NAME + " didn't answer. Please try again later."); } }, RING_TIMEOUT_MS);
   };
 }
 
@@ -1781,7 +1785,10 @@ let ringK = "", ringLabel = "", curHist = null, lastSig = "", deferredInstall = 
 
 /* ---- links: every link has its own key, label, type and expiry. The key is checked when someone calls. ---- */
 function getLinks(){ try{ const a = JSON.parse(localStorage.getItem("tws_links") || "[]"); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
-function saveLinks(a){ try{ localStorage.setItem("tws_links", JSON.stringify(a.slice(0, 30))); }catch(e){} }
+function saveLinks(a){ try{ localStorage.setItem("tws_links", JSON.stringify(a.slice(0, 30))); }catch(e){} nativeLinks(); }
+function nativeLinks(){
+  try{ if(window.TwsNative && TwsNative.setLinks) TwsNative.setLinks(JSON.stringify(getLinks().filter(l => !l.off && !l.used).map(l => ({ k:ntfySeq(l.k).slice(2), exp:l.exp || 0 })))); }catch(e){}
+}
 function linkState(l){ if(l.off) return "disabled"; if(l.used) return "used"; if(l.exp && Date.now() > l.exp) return "expired"; return "active"; }
 function activeLinks(){ return getLinks().filter(l => linkState(l) === "active"); }
 function findLink(k){ return k ? getLinks().find(l => l.k === k) : null; }
@@ -2027,6 +2034,7 @@ async function createLink(){
   const topic = localStorage.getItem("tws_topic") || randId().replace("tws-","tws-n-");   // alert topic stays the same for all your links
   localStorage.setItem("tws_id", id); localStorage.setItem("tws_topic", topic);
   try{ if(window.TwsNative) TwsNative.setTopic(topic); }catch(e){}   // the Android app listens for calls on this topic
+  nativeLinks();
   const p = newPeer(id); peer = p;
 
   p.on("open", () => {
@@ -2042,6 +2050,7 @@ async function createLink(){
       if(!msg) return;
       const gm = G.members.find(x => x.dc === dc); if(gm) gm.seen = Date.now();
       if(msg.t === "ping"){ try{ dc.send({ t:"pong" }); }catch(e){} return; }
+      if(msg.t === "bye" && G.members.some(m => m.dc === dc)){ hostGroupLeft(dc); return; }   // a group guest left
       if(msg.t === "hello") hostGroupJoin(dc, String(msg.name || "Guest").slice(0, 20), String(msg.k || ""), String(msg.pin || ""), String(msg.did || "").slice(0, 24));
       else if(msg.t === "hi1"){ CH.dc = dc; }
       else if(msg.t === "gcancel"){ hostCallerGaveUp(dc.peer); }
@@ -2139,6 +2148,9 @@ function guestGaveUp(){
       setTimeout(bye, 6000);
     }
   }catch(e){}
+  clearMyAlert();
+}
+function clearMyAlert(){
   try{ const t = new URLSearchParams(location.search).get("n"); if(t) fetch("https://ntfy.sh/" + encodeURIComponent(t) + "/" + ntfySeq(linkKey) + "/clear", { method:"PUT" }); }catch(e){}
 }
 function ntfySeq(k){ return "c-" + String(k || "x").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40); }
@@ -2199,7 +2211,8 @@ function guestSetup(roomId){
     gCancelled = false;
     setSub("Calling " + HOST_NAME + "…"); ring(true);
     const topic = new URLSearchParams(location.search).get("n");
-    notifyHost(topic, myGuestName);
+    // if Shebi's page is open it answers within a moment ("ringing", or "link not active"); only wake his phone if it didn't
+    setTimeout(() => { if(!gCancelled && !gAcked && !(call && call._streamed)) notifyHost(topic, myGuestName); }, 3000);
     gAgain = setTimeout(() => { if(!gCancelled && $("stage").classList.contains("hide")) notifyHost(topic, myGuestName); }, 20000);
     $("btnCall").classList.add("hide"); gFields(false); $("btnCancel").classList.remove("hide");
 
@@ -2316,7 +2329,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.14 · 4 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.15 · 4 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

@@ -28,6 +28,7 @@
     var a = c.split("."); if(a.length < 4) return;
     var T = { o:"ocean", s:"spatial", e:"emerald", g:"graphite", v:"violet", r:"rose", c:"classic" };
     var q = "?r=tws-" + a[0] + "&n=tws-n-" + a[1] + "&k=" + a[2] + ((a[4] || "").indexOf("G") >= 0 ? "&g=1" : "") + ((a[4] || "").indexOf("P") >= 0 ? "&p=1" : "") + "&th=" + (/^x[0-9a-f]{6}$/.test(a[3]) ? a[3] : (T[a[3]] || "spatial"));
+    if(u.get("h")) q += "&h=" + encodeURIComponent(u.get("h"));
     history.replaceState(null, "", location.pathname + q);
   }catch(e){}
 })();
@@ -496,7 +497,22 @@ function applyTheme(k){
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 /* ================= CONFIG ================= */
-const HOST_NAME = "Shebi";
+const OWNER_NAME = "Shebi";       // the admin (password) account
+// Whose app is this? A guest page takes the name from the link (&h=); anyone else who set up their own copy has it saved.
+(() => {   // a person's own Android app opens the page as ?me=<their name>
+  try{
+    const q = new URLSearchParams(location.search), me = (q.get("me") || "").trim().replace(/\s+/g, " ").slice(0, 20);
+    if(me && !q.get("r") && !q.get("c")){ localStorage.setItem("tws_me", me); q.delete("me"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "")); }
+  }catch(e){}
+})();
+let HOST_NAME = (() => {
+  try{
+    const q = new URLSearchParams(location.search);
+    if(q.get("r")) return (q.get("h") || "").trim().slice(0, 20) || OWNER_NAME;
+    return (localStorage.getItem("tws_me") || "").trim().slice(0, 20) || OWNER_NAME;
+  }catch(e){ return OWNER_NAME; }
+})();
+function ownName(){ try{ return (localStorage.getItem("tws_me") || "").trim(); }catch(e){ return ""; } }
 const ADMIN_PIN = "";            // set e.g. "4821" to require a PIN before creating links ("" = off)
 // FREE TURN relay (Open Relay by Metered: free account, 20 GB/month).
 // Sign up at https://www.metered.ca/tools/openrelay/ , then paste your credentials URL here, e.g.
@@ -1708,7 +1724,7 @@ function setupLeaveMessage(){
       const r = await fetch("https://ntfy.sh/", { method:"POST", headers:{ "Content-Type":"application/json" },
         body: JSON.stringify({ topic, title:"Message from " + name, message:text, priority:4, tags:["speech_balloon"], click: location.origin + location.pathname }) });
       if(!r.ok) throw new Error("http " + r.status);
-      $("msgStatus").textContent = "Message sent. " + HOST_NAME + " will see it on his phone."; $("msgText").value = "";
+      $("msgStatus").textContent = "Message sent. " + HOST_NAME + " will see it on their phone."; $("msgText").value = "";
       try{ localStorage.setItem("tws_name", name); }catch(e){}
     }catch(e){ $("msgStatus").textContent = "Could not send. Check your connection and try again."; }
     $("btnMsgSend").disabled = false;
@@ -1774,7 +1790,7 @@ function showSetup(){
   };
 }
 function signOut(){
-  localStorage.removeItem("tws_auth"); sessionStorage.removeItem("tws_auth");
+  localStorage.removeItem("tws_auth"); sessionStorage.removeItem("tws_auth"); localStorage.removeItem("tws_me");
   if(peer){ try{ peer.destroy(); }catch(e){} peer = null; }
   location.reload();
 }
@@ -1796,7 +1812,8 @@ function patchLink(k, fn){ const a = getLinks(), l = a.find(x => x.k === k); if(
 function busy(){ return !!(call || incomingActive || G.live || rejoining); }
 function fmtT(t){ return new Date(t).toLocaleString([], { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }); }
 function fmtD(sec){ sec = Math.max(0, sec | 0); return String(Math.floor(sec/60)).padStart(2,"0") + ":" + String(sec % 60).padStart(2,"0"); }
-function linkUrl(l){
+function linkUrl(l){ const h = ownName(); return linkUrl0(l) + (h ? "&h=" + encodeURIComponent(h) : ""); }
+function linkUrl0(l){
   const id = localStorage.getItem("tws_id") || "", tp = localStorage.getItem("tws_topic") || "";
   if(id.indexOf("tws-") === 0 && tp.indexOf("tws-n-") === 0){      // short form
     return location.origin + location.pathname + "?c=" + id.slice(4) + "." + tp.slice(6) + "." + l.k + "." + (curTheme.length === 7 ? curTheme : curTheme.charAt(0)) + ((l.type === "group" || l.pin) ? "." + (l.type === "group" ? "G" : "") + (l.pin ? "P" : "") : "");
@@ -1961,6 +1978,7 @@ $("btnInstall").onclick = async () => { if(!deferredInstall) return; try{ deferr
 let hostStarted = false;
 function hostSetup(){
   $("title").textContent = "Talk with " + HOST_NAME;
+  if(ownName()){ hostStart(); return; }                                   // someone who set up their own copy
   if(!ADMIN_HASH){ showSetup(); return; }
   if(!isAuthed()){ showLogin(); return; }
   hostStart();
@@ -2189,6 +2207,7 @@ function guestSetup(roomId){
   if(isGroup){ guestGroupSetup(roomId); return; }
   $("title").textContent = "Call " + HOST_NAME;
   setSub("Enter your name and tap the button to start an audio call");
+  setLabel($("btnCall"), "Call " + HOST_NAME);
   show("vGuest");
   gFields(true); $("gName").value = localStorage.getItem("tws_name") || "";
 
@@ -2329,7 +2348,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.15 · 4 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.16 · 4 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

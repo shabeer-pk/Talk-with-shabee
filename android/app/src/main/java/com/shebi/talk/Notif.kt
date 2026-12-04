@@ -45,7 +45,7 @@ object Notif {
     fun listening(ctx: Context): Notification =
         NotificationCompat.Builder(ctx, CH_LISTEN)
             .setSmallIcon(R.drawable.ic_stat_call)
-            .setContentTitle("Talk with Shebi")
+            .setContentTitle(BuildConfig.APP_TITLE)
             .setContentText("Ready for calls")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)

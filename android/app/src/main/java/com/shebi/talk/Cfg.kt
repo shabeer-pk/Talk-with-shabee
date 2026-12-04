@@ -7,6 +7,7 @@ object Cfg {
     const val RELEASES_API = "https://api.github.com/repos/shabeer-pk/Talk-with-shabee/releases/latest"
     const val APK_URL = "https://github.com/shabeer-pk/Talk-with-shabee/releases/latest/download/TalkWithShebi.apk"
     const val KEY_UPD_CHECK = "updCheck"
+    const val KEY_LINKS = "links"   // JSON [{k, exp}] of links that may ring, set by the web page
     const val KEY_TOPIC = "topic"
     const val KEY_SINCE = "since"
     const val KEY_LAST_ID = "lastId"

@@ -133,6 +133,10 @@ class MainActivity : AppCompatActivity() {
             autoAnswerUntil = System.currentTimeMillis() + 90_000
             Ringer.stop(this)
             i.removeExtra("answer")
+            // the call may already be showing on the page (app was open in the background): answer it now
+            if (::web.isInitialized) web.postDelayed({
+                web.evaluateJavascript("(function(){var v=document.getElementById('vIncoming');if(v&&!v.classList.contains('hide')&&window.nativeAutoAnswer)nativeAutoAnswer();})()", null)
+            }, 400)
         }
     }
 
@@ -224,6 +228,8 @@ class MainActivity : AppCompatActivity() {
     inner class Bridge {
         @JavascriptInterface fun isNative(): Boolean = true
         @JavascriptInterface fun appVersion(): String = BuildConfig.VERSION_NAME
+        @JavascriptInterface fun stopRing() { Ringer.stop(this@MainActivity) }
+        @JavascriptInterface fun setLinks(json: String) { prefs.edit().putString(Cfg.KEY_LINKS, json).apply() }
 
         @JavascriptInterface fun setTopic(topic: String) {
             if (topic.isBlank() || topic == prefs.getString(Cfg.KEY_TOPIC, "")) { runOnUiThread { startListenerIfReady() }; return }

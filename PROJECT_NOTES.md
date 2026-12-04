@@ -19,6 +19,8 @@ Free link-based calling app (no login, no server cost). Owner: Shabeer PK.
 ## Versions
 - v1.6 group-call robustness, v1.7 UI features, v1.8 permissions, v1.9 native hooks + android/
 - v1.10 spatial look + custom colour, v1.11 ring sounds + call sounds, CI APK build
+- v1.15 disabled/expired link never rings (guest pings ntfy only if the host page didn't reply in 3 s; app gets live link list via `TwsNative.setLinks` and ignores others); group guest sends `bye` so tiles go at once
+- v1.14 call fixes: guest Cancel now really cancels (and stops Shebi's ring, web + app via ntfy clear); host acks with "ringing", guest redials after 8 s without ack; app Answer answers a call already on the page
 - v1.13 self-hosted Android releases: signed APK on GitHub Releases, download button, in-app update notice
 - v1.12 TURN relay switch (on/off in My links screen) + monthly relay limit
 
@@ -30,6 +32,11 @@ Free link-based calling app (no login, no server cost). Owner: Shabeer PK.
 - Limit: TURN only gets used when a direct path fails (normal ICE). Relayed minutes are counted per phone per month
   (`tws_turn_use`); after `TURN_MONTH_MIN` (300) new calls are direct-only until next month. Call screen shows "· relay".
 - A call relays if EITHER side allows TURN, so the switch only fully stops relay when guests' phones are also capped/off.
+
+## Gotchas
+- PeerJS fires no "close" for a MediaConnection that was never answered, on either side. Never rely on it to end ringing;
+  the guest sends `{t:"gcancel"}` over a data connection instead.
+- Test calls locally (full 1:1 + group script was used for v1.15): run a PeerJS server (`npm i peer`) on 127.0.0.1:9000 and point `newPeer` at it in a scratch copy.
 
 ## To do
 - Test native app on more phones; fix anything found

@@ -19,11 +19,26 @@ Free link-based calling app (no login, no server cost). Owner: Shabeer PK.
 ## Versions
 - v1.6 group-call robustness, v1.7 UI features, v1.8 permissions, v1.9 native hooks + android/
 - v1.10 spatial look + custom colour, v1.11 ring sounds + call sounds, CI APK build
+- v1.17 new look (Figtree font self-hosted, labelled control dock, full-height home screens on phones, chat beside the call on computers, tap the picture to hide the bars),
+  screen sharing in group calls too, short links, "Call Shebi" WhatsApp card, full screen while calling, direct call for returning callers
 - v1.16 one app for everyone: a new phone first asks "Your name" (saved as `tws_me`, own identity, no password; "Shebi? Sign in here" for the owner); name editable via "Change" on the links screen; links carry `&h=<name>` so callers see "Call <name>". Owner's links unchanged (no h).
 - v1.15 disabled/expired link never rings (guest pings ntfy only if the host page didn't reply in 3 s; app gets live link list via `TwsNative.setLinks` and ignores others); group guest sends `bye` so tiles go at once
 - v1.14 call fixes: guest Cancel now really cancels (and stops Shebi's ring, web + app via ntfy clear); host acks with "ringing", guest redials after 8 s without ack; app Answer answers a call already on the page
 - v1.13 self-hosted Android releases: signed APK on GitHub Releases, download button, in-app update notice
 - v1.12 TURN relay switch (on/off in My links screen) + monthly relay limit
+
+## Links (v1.17)
+- `?<host code 10><key 6>[.<colour><flags G/P>][&h=name]`. Host code = first 10 chars of the phone's saved `tws_id`; the peer id is `tws-<code>` and the ntfy topic `tws-n-<code>`.
+  No outside shortener: the old "Short link" button used is.gd, which some networks block (removed in v1.5).
+- Older links (`?c=...` and `?r=...`) keep working: the guest page shortens the long id the same way, and falls back to the long id if that host still runs an older page.
+  The host listens on both alert topics (`setTopic("new,old")`, ntfy accepts a comma list).
+- WhatsApp card: `call-shebi.png` + og tags in index.html. People using their own name get links through `u/`, with a neutral card (`call.png`). Cards are static files; the whole card is one tap target, the button is part of the picture.
+- Direct call: name saved + mic already allowed + fresh open = 3 s countdown, then it calls. Never on reload/Back, never for PIN or group links.
+
+## Screen sharing
+- Browsers with a working getDisplayMedia only: computers and iOS 27+. Android browsers and Android WebView have none, so the button is hidden there (they can still watch).
+  Sharing from the Android app would need MediaProjection in Kotlin.
+- 1:1 swaps the camera track; groups send it as a `gvideo` call with `metadata.share`. `{t:"gv"}` tells the others when a picture goes off.
 
 ## TURN relay (v1.12)
 - Free TURN: Open Relay by Metered (https://www.metered.ca/tools/openrelay/), 20 GB/month free, needs free signup + API key.

@@ -14,12 +14,47 @@
 <meta property="og:site_name" content="Talk with Shebi">
 <meta property="og:title" content="Call Shebi">
 <meta property="og:description" content="Tap to call. Free, nothing to install, no sign-up.">
-<meta property="og:image" content="https://shabeer-pk.github.io/Talk-with-shabee/call-shebi.png">
+<meta property="og:image" content="https://call.kl10mallu.com/call-shebi.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:url" content="https://shabeer-pk.github.io/Talk-with-shabee/">
+<meta property="og:url" content="https://call.kl10mallu.com/">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://shabeer-pk.github.io/Talk-with-shabee/call-shebi.png">
+<meta name="twitter:image" content="https://call.kl10mallu.com/call-shebi.png">
+<script>
+/* The app moved from the github.io address to its own domain. Phones keep their id, links, name and history per address, so the old address
+   hands them over once: old address -> new address#mv=<data>. The part after # never reaches a server. Old call links are forwarded the same way.
+   Android apps built before the move open anything but github.io in the browser, so they stay on the old address (no TwsNative.newHome). */
+const OLD_HOST = "shabeer-pk.github.io", NEW_HOME = "https://call.kl10mallu.com/";
+(function(){
+  try{
+    if(location.hostname === OLD_HOST){
+      if(window.TwsNative && !TwsNative.newHome) return;
+      var d = {}, n = 0;
+      for(var i = 0; i < localStorage.length; i++){ var k = localStorage.key(i); if(/^tws_/.test(k) && k !== "tws_page"){ d[k] = localStorage.getItem(k); n++; } }
+      window.TWS_MOVING = true;
+      location.replace(NEW_HOME + location.search + (n ? "#mv=" + encodeURIComponent(JSON.stringify(d)) : ""));
+      return;
+    }
+    var fromOld = document.referrer.indexOf("https://" + OLD_HOST + "/") === 0;
+    if(location.hash.indexOf("#mv=") !== 0){ if(fromOld) homeReady(); return; }
+    var raw = location.hash.slice(4);
+    history.replaceState(null, "", location.pathname + location.search);
+    // only accept data that really comes from the old address: a made-up link must not plant someone else's id here
+    if(!fromOld) return;
+    var m = JSON.parse(decodeURIComponent(raw)), links = [];
+    try{ links = JSON.parse(localStorage.getItem("tws_links") || "[]"); }catch(e){}
+    var HOST = ["tws_id", "tws_links", "tws_topic", "tws_tok"];           // these belong together, never mix two phones' sets
+    var takeHost = !!m.tws_id && !(localStorage.getItem("tws_id") && links.length);
+    if(takeHost) HOST.forEach(function(k){ localStorage.removeItem(k); });
+    Object.keys(m).forEach(function(k){
+      if(!/^tws_/.test(k) || typeof m[k] !== "string") return;
+      if(HOST.indexOf(k) >= 0 ? takeHost : localStorage.getItem(k) === null) localStorage.setItem(k, m[k]);
+    });
+    homeReady();
+  }catch(e){}
+  function homeReady(){ try{ if(window.TwsNative && TwsNative.homeReady) TwsNative.homeReady(); }catch(e){} }   // the app opens this address directly from now on
+})();
+</script>
 <script>
 /* Call links are expanded to the full form (?r=&n=&k=...) before anything reads them.
    now:   ?<host code, 10><link key>[.<colour><flags>]   e.g. ?k3v09x1m2pq7d4za  or  ?k3v09x1m2pq7d4za.oGP   (the alert topic follows from the host code)
@@ -565,6 +600,7 @@ function applyTheme(k){
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
+if(window.TWS_MOVING) throw new Error("Moving to " + NEW_HOME);   // already on the way to the new address: start nothing here
 /* ================= CONFIG ================= */
 const OWNER_NAME = "Shebi";       // the admin (password) account
 // Whose app is this? A guest page takes the name from the link (&h=); anyone else who set up their own copy has it saved.
@@ -2027,7 +2063,8 @@ function newKey(){ const A = "abcdefghijklmnopqrstuvwxyz0123456789"; let o = "";
 function linkUrl0(l){
   const col = curTheme === "spatial" ? "" : (isCustom(curTheme) ? curTheme : curTheme.charAt(0)), fl = (l.type === "group" ? "G" : "") + (l.pin ? "P" : "");
   // links from people using their own name go through u/, whose WhatsApp card does not say "Shebi"
-  return location.origin + location.pathname.replace(/index\.html$/, "") + (ownName() ? "u/" : "") + "?" + shortId(localStorage.getItem("tws_id")).slice(4) + l.k + (col || fl ? "." + col + fl : "");
+  const home = location.hostname === OLD_HOST ? NEW_HOME : location.origin + location.pathname.replace(/index\.html$/, "");   // older Android apps still run on the old address
+  return home + (ownName() ? "u/" : "") + "?" + shortId(localStorage.getItem("tws_id")).slice(4) + l.k + (col || fl ? "." + col + fl : "");
 }
 function linkMeta(l){
   const t = l.type === "group" ? "Group (up to " + GMAX + ")" : "1-to-1";
@@ -2607,7 +2644,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.18 · 22 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.19 · 22 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

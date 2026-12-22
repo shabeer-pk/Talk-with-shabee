@@ -3,7 +3,7 @@
 Free link-based calling app (no login, no server cost). Owner: Shabeer PK.
 
 ## Where things are
-- Live site: https://shabeer-pk.github.io/Talk-with-shabee/ (GitHub Pages, main branch)
+- Live site: https://call.kl10mallu.com/ (Vercel). The old address https://shabeer-pk.github.io/Talk-with-shabee/ (GitHub Pages, main branch) stays on and forwards; see Address
 - Repo: https://github.com/shabeer-pk/Talk-with-shabee
 - Web app: `index.html` (single file) + `sw.js`, `manifest.webmanifest`, icons
 - Android app: `android/` (Kotlin WebView + ntfy listener). Not on Play Store (owner's choice): CI builds a signed APK
@@ -19,6 +19,7 @@ Free link-based calling app (no login, no server cost). Owner: Shabeer PK.
 ## Versions
 - v1.6 group-call robustness, v1.7 UI features, v1.8 permissions, v1.9 native hooks + android/
 - v1.10 spatial look + custom colour, v1.11 ring sounds + call sounds, CI APK build
+- v1.19 own domain: https://call.kl10mallu.com/ (see Address)
 - v1.18 fix: host page stuck on "Reconnecting…" / no calls after switching apps (see Gotchas); camera switch button + double tap on the own picture, without a gap for the other side
 - v1.17 new look (Figtree font self-hosted, labelled control dock, full-height home screens on phones, chat beside the call on computers, tap the picture to hide the bars),
   screen sharing in group calls too, short links, "Call Shebi" WhatsApp card, full screen while calling, direct call for returning callers
@@ -27,6 +28,13 @@ Free link-based calling app (no login, no server cost). Owner: Shabeer PK.
 - v1.14 call fixes: guest Cancel now really cancels (and stops Shebi's ring, web + app via ntfy clear); host acks with "ringing", guest redials after 8 s without ack; app Answer answers a call already on the page
 - v1.13 self-hosted Android releases: signed APK on GitHub Releases, download button, in-app update notice
 - v1.12 TURN relay switch (on/off in My links screen) + monthly relay limit
+
+## Address (v1.19)
+- Two hosts serve the same files: Vercel at call.kl10mallu.com (main one) and GitHub Pages at the old address. DNS is at Hostinger; kl10mallu.com itself is another site of Shabeer's.
+- Never set call.kl10mallu.com as the custom domain in GitHub Pages: GitHub would then redirect the old address itself, and phones that have not been opened since the move
+  would lose their id and links (localStorage belongs to one address), which kills the links they have sent.
+- The old address passes all `tws_*` data to the new one in `#mv=`; the new page accepts it only with a referrer from the old address.
+- Android apps from before the move (no `TwsNative.newHome`) stay on the old address; newer ones start there once, then go straight to the new one (`homeReady`).
 
 ## Links (v1.17)
 - `?<host code 10><key 6>[.<colour><flags G/P>][&h=name]`. Host code = first 10 chars of the phone's saved `tws_id`; the peer id is `tws-<code>` and the ntfy topic `tws-n-<code>`.
@@ -60,5 +68,5 @@ Free link-based calling app (no login, no server cost). Owner: Shabeer PK.
 
 ## To do
 - Test native app on more phones; fix anything found
-- Maybe later: custom domain, iOS app (needs Apple Developer account + Mac)
+- Maybe later: iOS app (needs Apple Developer account + Mac)
 - Ideas: hold, noise suppression toggle, connection-quality indicator, photo in chat, scheduled calls

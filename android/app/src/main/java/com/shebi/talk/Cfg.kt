@@ -1,8 +1,11 @@
 package com.shebi.talk
 
 object Cfg {
-    const val APP_URL = "https://shabeer-pk.github.io/Talk-with-shabee/"
-    const val APP_HOST = "shabeer-pk.github.io"
+    const val APP_URL = "https://call.kl10mallu.com/"
+    const val OLD_URL = "https://shabeer-pk.github.io/Talk-with-shabee/"
+    /** the old address stays allowed: older call links use it, and it hands the saved links over to the new one */
+    val APP_HOSTS = setOf("call.kl10mallu.com", "shabeer-pk.github.io")
+    const val KEY_MOVED = "movedHome"   // true once the page has arrived on APP_URL with the saved data
     const val PREFS = "talk"
     const val RELEASES_API = "https://api.github.com/repos/shabeer-pk/Talk-with-shabee/releases/latest"
     const val APK_URL = "https://github.com/shabeer-pk/Talk-with-shabee/releases/latest/download/TalkWithShebi.apk"

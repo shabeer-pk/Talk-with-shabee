@@ -60,7 +60,7 @@ class MainActivity : AppCompatActivity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
-                if (u.host == Cfg.APP_HOST) return false
+                if (u.host in Cfg.APP_HOSTS) return false
                 try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (e: Exception) { }
                 return true
             }
@@ -83,13 +83,16 @@ class MainActivity : AppCompatActivity() {
         })
 
         handleIntent(intent)
-        web.loadUrl(intent?.data?.takeIf { it.host == Cfg.APP_HOST }?.toString() ?: Cfg.APP_URL)
+        web.loadUrl(intent?.data?.takeIf { it.host in Cfg.APP_HOSTS }?.toString() ?: homeUrl())
 
         val missing = wantedPermissions().filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQ_BASIC) else setupNext()
         startListenerIfReady()
         checkForUpdate()
     }
+
+    /** First start after the address change goes through the old address, which passes the saved id and links on to the new one. */
+    private fun homeUrl() = if (prefs.getBoolean(Cfg.KEY_MOVED, false)) Cfg.APP_URL else Cfg.OLD_URL
 
     // ---- update notice: new APKs are published on GitHub Releases (tag android-v<versionCode>) ----
     private fun checkForUpdate() {
@@ -125,7 +128,7 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)
-        intent.data?.takeIf { it.host == Cfg.APP_HOST }?.let { web.loadUrl(it.toString()) }
+        intent.data?.takeIf { it.host in Cfg.APP_HOSTS }?.let { web.loadUrl(it.toString()) }
     }
 
     private fun handleIntent(i: Intent?) {
@@ -227,6 +230,8 @@ class MainActivity : AppCompatActivity() {
     /** What the web page can call as window.TwsNative.* */
     inner class Bridge {
         @JavascriptInterface fun isNative(): Boolean = true
+        @JavascriptInterface fun newHome(): Boolean = true   // this app can follow the page to its new address
+        @JavascriptInterface fun homeReady() { prefs.edit().putBoolean(Cfg.KEY_MOVED, true).apply() }
         @JavascriptInterface fun appVersion(): String = BuildConfig.VERSION_NAME
         @JavascriptInterface fun stopRing() { Ringer.stop(this@MainActivity) }
         @JavascriptInterface fun setLinks(json: String) { prefs.edit().putString(Cfg.KEY_LINKS, json).apply() }

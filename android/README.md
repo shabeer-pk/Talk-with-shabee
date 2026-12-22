@@ -1,6 +1,6 @@
 # Talk with Shebi – Android app
 
-A small native Android wrapper around the web app (https://shabeer-pk.github.io/Talk-with-shabee/).
+A small native Android wrapper around the web app (https://call.kl10mallu.com/).
 The calling itself still runs in the web page, so every web update shows up in the app automatically.
 The native part adds what a web page cannot do:
 

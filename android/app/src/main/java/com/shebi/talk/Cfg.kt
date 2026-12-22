@@ -19,4 +19,6 @@ object Cfg {
     /** set by MainActivity: while the app is on screen (or a call is on) the web page handles calls itself, so no extra ring */
     @Volatile var visible = false
     @Volatile var inCall = false
+    /** set by MainActivity: Decline on the ring screen also declines the call waiting on the page, so the caller is told */
+    @Volatile var onDecline: (() -> Unit)? = null
 }

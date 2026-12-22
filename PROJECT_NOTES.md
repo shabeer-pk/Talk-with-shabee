@@ -19,6 +19,7 @@ Free link-based calling app (admin password for the owner, callers need no login
 ## Versions
 - v1.6 group-call robustness, v1.7 UI features, v1.8 permissions, v1.9 native hooks + android/
 - v1.10 spatial look + custom colour, v1.11 ring sounds + call sounds, CI APK build
+- v1.22 calls ring while the app is minimised (see Gotchas), list of live links, the open app picks up new versions by itself
 - v1.21 a disabled, used or expired link says "Link not available" as soon as it is opened (see Dead links)
 - v1.20 admin only: opening the site asks for the admin username + password; "type your name" (v1.16) is gone. Callers with a link still need no password (see Access)
 - v1.19 own domain: https://call.kl10mallu.com/ (see Address)
@@ -41,6 +42,8 @@ Free link-based calling app (admin password for the owner, callers need no login
 - Before, disabling the last active link took the host page offline, so callers were stuck on "Calling…". Now the host stays reachable while it has any link, and answers "not active".
 - For when the host is offline: each dead link leaves a note on ntfy topic `tws-s-<host code>-<key>` (scheduled 70 h, readable with `sched=1` for 82 h in total, renewed every 2 days while the app is in use).
   The caller page reads it on opening. `tws_dead` = host's list of dead keys with the time of the last note; `tws_off` = links the caller's phone knows are dead.
+- v1.22: a second note on `tws-s-<host code>` lists the live links (short PBKDF2 hashes with expiry). A link missing there counts as dead only once the host does not answer either,
+  so a new link whose note failed to send still works while the host is online.
 - If the host app is not opened for 3.5 days and is offline, a caller who never saw the notice gets the old "Waiting for…" again.
 
 ## Address (v1.19)
@@ -73,6 +76,10 @@ Free link-based calling app (admin password for the owner, callers need no login
 - A call relays if EITHER side allows TURN, so the switch only fully stops relay when guests' phones are also capped/off.
 
 ## Gotchas
+- **ntfy.sh refuses posts from web pages** (checked 2026-12-22: any request with an `Origin` header gets 403 `blocked`; reading and posts from apps/servers work). So a caller's page can no longer wake a phone whose app is
+  closed or asleep, "Leave a message" fails, and the dead-link notes are not stored. Do not dodge the block; the lasting fix is our own push (Firebase Cloud Messaging + a small Vercel function). `?test=1` shows whether posting works.
+- A minimised page still receives calls and answers "ringing", so the caller sends no ntfy alert and the phone stayed silent (until the 20 s reminder). Since v1.22 a hidden host page makes the phone ring itself (`ringHost`):
+  `TwsNative.ring` in new apps (the WebView also stays "visible" while minimised so its timers are not slowed down; the page asks `isFront()`), an alert to its own ntfy topic otherwise. Decline on the ring screen presses Decline on the page (new apps).
 - One phone can have two host pages alive (Android rebuilds the activity and the old WebView keeps running, or two tabs). They share one peer id, so the server told the
   new one "taken" forever. Since v1.18: the page last in front owns the id (`tws_page`), others stand down, the PeerJS token is fixed per phone (`tws_tok`) so the id is handed over at once,
   and coming back after 4+ s in the background opens a fresh signalling socket (`hostBack`), because the old one is often dead without a close event.

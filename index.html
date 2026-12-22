@@ -43,7 +43,7 @@ const OLD_HOST = "shabeer-pk.github.io", NEW_HOME = "https://call.kl10mallu.com/
     if(!fromOld) return;
     var m = JSON.parse(decodeURIComponent(raw)), links = [];
     try{ links = JSON.parse(localStorage.getItem("tws_links") || "[]"); }catch(e){}
-    var HOST = ["tws_id", "tws_links", "tws_topic", "tws_tok"];           // these belong together, never mix two phones' sets
+    var HOST = ["tws_id", "tws_links", "tws_topic", "tws_tok", "tws_dead"];           // these belong together, never mix two phones' sets
     var takeHost = !!m.tws_id && !(localStorage.getItem("tws_id") && links.length);
     if(takeHost) HOST.forEach(function(k){ localStorage.removeItem(k); });
     Object.keys(m).forEach(function(k){
@@ -517,6 +517,11 @@ function applyTheme(k){
     </div>
   </div>
 
+  <!-- GUEST: the link was disabled, used or has expired -->
+  <div id="vDead" class="hide">
+    <div class="note">ഈ ലിങ്ക് ഇപ്പോൾ പ്രവർത്തിക്കുന്നില്ല. പുതിയ ലിങ്ക് ചോദിച്ചു വാങ്ങുക.</div>
+  </div>
+
   <button class="btn ghost hide" id="btnInstall" data-i="download">Install app on this phone</button>
   <button class="btn ghost hide" id="btnSignOut" data-i="logout">Sign out</button>
 
@@ -725,7 +730,7 @@ document.querySelectorAll("[data-i]").forEach(el => {
 });
 ["btnChat","gChat"].forEach(id => { const b = document.createElement("b"); b.className = "badge hide"; $(id).appendChild(b); });
 
-const views = ["vLogin","vSetup","vCreate","vShare","vHist","vGuest","vIncoming"];
+const views = ["vLogin","vSetup","vCreate","vShare","vHist","vGuest","vDead","vIncoming"];
 function show(v){ views.forEach(x => $(x).classList.toggle("hide", x !== v)); }
 function setSub(t){ $("sub").textContent = t; }
 let toastT = null;
@@ -1689,7 +1694,7 @@ function hostEvict(m){
 function hostGroupJoin(dc, name, k, pin, did){
   const send = o => { try{ dc.send(o); }catch(e){} };
   const L = findLink(k), st = L ? linkState(L) : "disabled";
-  if(!L || st !== "active"){ send({ t: st === "expired" ? "expired" : "revoked" }); return; }
+  if(!L || st !== "active"){ send({ t: st === "expired" ? "expired" : "revoked", off: isDead(k) }); return; }
   const pv = pinVerdict(L, pin); if(pv !== "ok"){ send({ t:pv }); setTimeout(() => { try{ dc.close(); }catch(e){} }, 800); return; }
   if(L.type !== "group"){ send({ t:"nogroup" }); return; }
   if(G.members.some(m => m.dc === dc)) return;
@@ -1746,8 +1751,8 @@ function gGuestMsg(msg){
   if(msg.t === "end"){ gGuestEnd(HOST_NAME + " ended the call."); return; }
   if(msg.t !== "ping") gAcked = true;
   if(msg.t === "wait"){ setSub("Ringing… waiting for " + HOST_NAME + " to answer"); }
-  else if(msg.t === "revoked"){ gGuestEnd("This link is no longer active. Ask " + HOST_NAME + " for a new one."); }
-  else if(msg.t === "expired"){ gGuestEnd("This link has expired. Ask " + HOST_NAME + " for a new one."); }
+  else if(msg.t === "revoked"){ gGuestEnd(""); showDead(msg.off); }
+  else if(msg.t === "expired"){ gGuestEnd(""); showDead(msg.off); }
   else if(msg.t === "go"){
     if(G.live && !G.rejoining) return;
     clearTimeout(gRetry);
@@ -1792,7 +1797,8 @@ function guestGroupSetup(roomId){
     try{ localStorage.setItem("tws_name", G.myName); }catch(e){}
     G.local = await getMic(); if(G.local){ G.local.getVideoTracks().forEach(t => { G.local.removeTrack(t); t.stop(); }); }
     if(!G.local){ leaveFull(); return; }
-    await iceReady;
+    await Promise.all([iceReady, offReady]);
+    if(linkDead){ gGuestEnd(""); showDead(); return; }
     gCancelled = false; G.isHost = false;
     setSub("Joining…"); ring(true);
     const topic = new URLSearchParams(location.search).get("n");
@@ -2006,6 +2012,28 @@ function nativeLinks(){
 function linkState(l){ if(l.off) return "disabled"; if(l.used) return "used"; if(l.exp && Date.now() > l.exp) return "expired"; return "active"; }
 function activeLinks(){ return getLinks().filter(l => linkState(l) === "active"); }
 function findLink(k){ return k ? getLinks().find(l => l.k === k) : null; }
+/* A caller must be told when a link is dead, also while this phone is offline. There is no server, so each dead link leaves a note on its own
+   ntfy topic: scheduled 70 h ahead, it can be read (sched=1) from now until 12 h after that. Renewed every 2 days while the app is in use. */
+const DEAD_NOTE = "link-off", deadTried = {};
+function getDead(){ try{ return JSON.parse(localStorage.getItem("tws_dead") || "{}") || {}; }catch(e){ return {}; } }      // { key: time of the last note }
+function saveDead(d){ try{ localStorage.setItem("tws_dead", JSON.stringify(d)); }catch(e){} }
+function deadTopic(id, k){ return shortId(id).replace("tws-", "tws-s-") + "-" + ntfySeq(k).slice(2); }
+function isDead(k){ const L = findLink(k); return L ? linkState(L) !== "active" : k in getDead(); }
+function tellDead(){
+  const id = localStorage.getItem("tws_id"); if(!id) return;
+  const d = getDead(); let ch = false;
+  getLinks().forEach(l => { if(linkState(l) !== "active" && !(l.k in d)){ d[l.k] = 0; ch = true; } });
+  const ks = Object.keys(d); while(ks.length > 40){ delete d[ks.shift()]; ch = true; }
+  if(ch) saveDead(d);
+  ks.forEach(k => {
+    if(Date.now() - d[k] < 48 * 3600000 || Date.now() - (deadTried[k] || 0) < 60000) return;
+    deadTried[k] = Date.now();
+    fetch("https://ntfy.sh/", { method:"POST", body: JSON.stringify({ topic: deadTopic(id, k), message: DEAD_NOTE, priority:1, delay:"70h" }) })
+      .then(x => { if(x.ok){ const n = getDead(); n[k] = Date.now(); saveDead(n); } }).catch(() => {});
+  });
+}
+function listening(){ return getLinks().length > 0 || Object.keys(getDead()).length > 0; }      // stay reachable for dead links too, to answer "not active"
+function idleText(){ return activeLinks().length ? "Waiting for a call…" : "No active links. Create a new one."; }
 function patchLink(k, fn){ const a = getLinks(), l = a.find(x => x.k === k); if(l){ fn(l); saveLinks(a); } }
 function busy(){ return !!(call || incomingActive || G.live || rejoining); }
 function fmtT(t){ return new Date(t).toLocaleString([], { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }); }
@@ -2066,11 +2094,13 @@ function renderLinks(force){
 // after any change to the links: refresh the list, and start or stop listening for calls
 function afterLinksChanged(){ renderLinks(true); syncPeer(); }
 function syncPeer(){
+  tellDead();
   if(activeLinks().length){ linkActive = true; if((!peer || peer.destroyed) && !creating) createLink(); return; }
   linkActive = false;
   if(busy()) return;                                   // never cut a live call because a link was disabled
-  if(peer){ try{ peer.destroy(); }catch(e){} peer = null; }
-  creating = false; incomingActive = false; stopRingtone(); ring(false); clearCallNotification();
+  if(listening()){ if((!peer || peer.destroyed) && !creating) createLink(); }
+  else{ if(peer){ try{ peer.destroy(); }catch(e){} peer = null; } creating = false; }
+  incomingActive = false; stopRingtone(); ring(false); clearCallNotification();
   if(getLinks().length){ setSub("No active links. Create a new one."); show("vShare"); }
   else{ setSub("Create a link and send it on WhatsApp"); $("btnCreateCancel").classList.add("hide"); show("vCreate"); }
 }
@@ -2100,8 +2130,11 @@ function hostWatchdog(){
   if(!ownsPage()){ standDown(); return; }
   if(creating && Date.now() - creatingAt > 12000){ creating = false; if(peer && !peer.open && !busy()){ const p = peer; peer = null; try{ p.destroy(); }catch(e){} } }   // no answer from the call server: start over
   renderLinks();
-  if(!activeLinks().length){ if(linkActive || peer) syncPeer(); return; }
-  linkActive = true;
+  tellDead();
+  const act = activeLinks().length > 0;
+  if(!act && linkActive) syncPeer();                   // the last link just expired
+  linkActive = act;
+  if(!listening()){ if(peer) syncPeer(); return; }
   if(peer && peer.disconnected && !peer.destroyed){ try{ peer.reconnect(); }catch(e){} }
   if((!peer || peer.destroyed) && !creating) createLink();
 }
@@ -2213,7 +2246,7 @@ function hostStart(){
   if(deferredInstall) $("btnInstall").classList.remove("hide");
 
   $("btnNew").onclick = () => { $("inLabel").value = ""; $("btnCreateCancel").classList.toggle("hide", !getLinks().length); setSub("Create a call link"); show("vCreate"); };
-  $("btnCreateCancel").onclick = () => { setSub(activeLinks().length ? "Waiting for a call…" : "No active links. Create a new one."); show("vShare"); };
+  $("btnCreateCancel").onclick = () => { setSub(idleText()); show("vShare"); };
   $("btnCreate").onclick = () => {
     if(ADMIN_PIN){
       const p = prompt("Enter PIN");
@@ -2240,7 +2273,7 @@ function hostStart(){
   };
   $("btnAlerts").onclick = enableAlerts;
   $("btnHist").onclick = showHistory;
-  $("btnHistBack").onclick = () => { setSub(activeLinks().length ? "Waiting for a call…" : "No active links. Create a new one."); show(getLinks().length ? "vShare" : "vCreate"); };
+  $("btnHistBack").onclick = () => { setSub(idleText()); show(getLinks().length ? "vShare" : "vCreate"); };
   let arm = null;
   $("btnHistClear").onclick = () => {
     if(!arm){ setLabel($("btnHistClear"), "Tap again to clear"); arm = setTimeout(() => { arm = null; setLabel($("btnHistClear"), "Clear"); }, 3000); return; }
@@ -2248,8 +2281,8 @@ function hostStart(){
   };
 
   if(activeLinks().length){ renderLinks(true); setSub("Connecting…"); show("vShare"); createLink(); }
-  else if(getLinks().length){ renderLinks(true); setSub("No active links. Create a new one."); show("vShare"); }
-  else{ setSub("Create a link and send it on WhatsApp"); show("vCreate"); }
+  else{ renderLinks(true); syncPeer(); }
+  tellDead();
   setInterval(hostWatchdog, 10000);
   document.addEventListener("visibilitychange", () => { if(document.hidden) hiddenAt = Date.now(); else hostBack(); });
   window.addEventListener("focus", () => { if(!ownsPage()) hostBack(); });
@@ -2259,17 +2292,17 @@ function hostStart(){
 }
 
 // tell a caller why their call was refused (a short message over a data channel)
-function tellGuest(id, reason){
+function tellGuest(id, reason, off){        // off: this link is dead for good
   try{
     if(!peer || peer.destroyed || !id) return;
     const dc = peer.connect(id, { reliable:true });
-    dc.on("open", () => { try{ dc.send({ t:reason }); }catch(e){} setTimeout(() => { try{ dc.close(); }catch(e){} }, 1500); });
+    dc.on("open", () => { try{ dc.send(off ? { t:reason, off:true } : { t:reason }); }catch(e){} setTimeout(() => { try{ dc.close(); }catch(e){} }, 1500); });
   }catch(e){}
 }
 
 async function createLink(){
   if(creating) return;
-  creating = true; creatingAt = Date.now(); linkActive = true;
+  creating = true; creatingAt = Date.now(); linkActive = activeLinks().length > 0;
   await iceReady;
   const id = localStorage.getItem("tws_id") || randId();
   localStorage.setItem("tws_id", id);
@@ -2282,7 +2315,7 @@ async function createLink(){
     $("topicBox").textContent = hostTopics().join(" , ");
     renderLinks(true);
     $("btnAlerts").classList.toggle("hide", alertsReady);
-    if(!busy() && $("vCreate").classList.contains("hide") && $("vHist").classList.contains("hide")){ setSub("Waiting for a call…"); show("vShare"); }
+    if(!busy() && $("vCreate").classList.contains("hide") && $("vHist").classList.contains("hide")){ setSub(idleText()); show("vShare"); }
   });
 
   p.on("connection", dc => {
@@ -2310,7 +2343,7 @@ async function createLink(){
       return;
     }
     const L = findLink(md.k), st = L ? linkState(L) : "disabled";
-    if(!L || st !== "active" || L.type === "group"){ tellGuest(incoming.peer, st === "expired" ? "expired" : "revoked"); incoming.close(); return; }
+    if(!L || st !== "active" || L.type === "group"){ tellGuest(incoming.peer, st === "expired" ? "expired" : "revoked", isDead(md.k)); incoming.close(); return; }
     const pv = pinVerdict(L, md.pin); if(pv !== "ok"){ tellGuest(incoming.peer, pv); incoming.close(); return; }
     if(incomingActive && curIncoming && curIncoming.peer === incoming.peer){   // same caller dialled again (lost first try): swap in the new call
       curIncoming._gone = true; try{ curIncoming.close(); }catch(e){}
@@ -2394,11 +2427,39 @@ async function directCall(){
     let n = 3, iv = null;
     const box = $("autoBox"), stop = () => { clearInterval(iv); box.classList.add("hide"); document.removeEventListener("visibilitychange", hid); };
     const hid = () => { if(document.hidden) stop(); };
+    offReady.then(() => { if(linkDead) stop(); });
     const say = () => { $("autoTxt").textContent = "Calling " + HOST_NAME + " in " + n + "…"; };
     say(); box.classList.remove("hide"); document.addEventListener("visibilitychange", hid);
     $("btnAutoStop").onclick = stop; $("gName").addEventListener("focus", stop, { once:true }); $("btnCall").addEventListener("click", stop, { once:true });
     iv = setInterval(() => { if(--n > 0) say(); else { stop(); $("btnCall").click(); } }, 1000);
   }catch(e){}
+}
+/* ---- dead link: say so at once instead of "Calling…" ---- */
+let linkDead = false;
+function deadKey(){ return shortId(room) + linkKey; }
+function deadList(){ try{ const a = JSON.parse(localStorage.getItem("tws_off") || "[]"); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
+function showDead(forGood){
+  linkDead = true;
+  if(forGood && !deadList().includes(deadKey())){ try{ localStorage.setItem("tws_off", JSON.stringify([deadKey()].concat(deadList()).slice(0, 50))); }catch(e){} }
+  $("title").textContent = "Link not available";
+  setSub("This call link is no longer active. Ask " + HOST_NAME + " for a new one."); show("vDead");
+}
+// the host's note says this link is dead: stop whatever is going on, except a call that is already connected
+function linkOff(){
+  if((call && call._streamed) || rejoining || G.live) return;
+  linkDead = true;
+  if(isGroup){ if(peer) gGuestEnd(""); }
+  else if(peer) guestNotice({ t:"revoked" });
+  showDead(true);
+}
+let offReady = Promise.resolve();
+function checkDead(){
+  if(!linkKey) return;
+  if(deadList().includes(deadKey())){ linkOff(); return; }
+  const look = fetch("https://ntfy.sh/" + deadTopic(room, linkKey) + "/json?poll=1&since=all&sched=1").then(x => x.ok ? x.text() : "").then(t => {
+    if(t.split("\n").some(l => { try{ const m = JSON.parse(l); return m.event === "message" && m.message === DEAD_NOTE; }catch(e){ return false; } })) linkOff();
+  }).catch(() => {});
+  offReady = Promise.race([look, new Promise(ok => setTimeout(ok, 2500))]);      // never hold up a call for long
 }
 let gCancelled = false, gRetry = null, gAgain = null, gRedial = null, gAcked = false;
 // the caller gave up before Shebi answered: stop his ringing (web page and Android app)
@@ -2449,6 +2510,7 @@ function guestNotice(m){
   gCancelled = true; clearTimeout(gRetry); clearTimeout(ringTimeout);
   if(call){ call._ignore = true; try{ call.close(); }catch(e){} }
   cleanupCall(afterGuestCall, msgs[m.t]);
+  if(m.t === "revoked" || m.t === "expired") showDead(m.off);
 }
 function guestSetup(roomId){
   if(isGroup){ guestGroupSetup(roomId); return; }
@@ -2474,7 +2536,8 @@ function guestSetup(roomId){
     try{ localStorage.setItem("tws_name", myGuestName); }catch(e){}
     localStream = await getMic();
     if(!localStream){ leaveFull(); return; }
-    await iceReady;
+    await Promise.all([iceReady, offReady]);
+    if(linkDead){ cleanupCall(afterGuestCall, ""); showDead(); return; }
     gCancelled = false;
     setSub("Calling " + HOST_NAME + "…"); ring(true);
     const topic = new URLSearchParams(location.search).get("n");
@@ -2541,7 +2604,7 @@ function swapRoom(){ if(!roomAlt) return; const r = room; room = roomAlt; roomAl
 const linkKey = new URLSearchParams(location.search).get("k") || "";
 const isGroup = new URLSearchParams(location.search).get("g") === "1";
 if(!navigator.mediaDevices || !window.Peer){ setSub("This browser is not supported or you are offline."); }
-else if(room){ guestSetup(room); setupLeaveMessage(); if(!isGroup) directCall(); }
+else if(room){ guestSetup(room); setupLeaveMessage(); checkDead(); if(!isGroup && !linkDead) directCall(); }
 else hostSetup();
 
 window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}catch(e){} });
@@ -2601,7 +2664,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.20 · 22 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.21 · 22 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

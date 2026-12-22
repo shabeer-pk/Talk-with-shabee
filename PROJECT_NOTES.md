@@ -19,6 +19,7 @@ Free link-based calling app (admin password for the owner, callers need no login
 ## Versions
 - v1.6 group-call robustness, v1.7 UI features, v1.8 permissions, v1.9 native hooks + android/
 - v1.10 spatial look + custom colour, v1.11 ring sounds + call sounds, CI APK build
+- v1.21 a disabled, used or expired link says "Link not available" as soon as it is opened (see Dead links)
 - v1.20 admin only: opening the site asks for the admin username + password; "type your name" (v1.16) is gone. Callers with a link still need no password (see Access)
 - v1.19 own domain: https://call.kl10mallu.com/ (see Address)
 - v1.18 fix: host page stuck on "Reconnecting…" / no calls after switching apps (see Gotchas); camera switch button + double tap on the own picture, without a gap for the other side
@@ -35,6 +36,12 @@ Free link-based calling app (admin password for the owner, callers need no login
 - The page source holds only a salted PBKDF2 hash (`ADMIN_SALT`, `ADMIN_HASH`), never the password. Public hash = the password must stay long (12+).
 - There is no server, so the login is checked in the browser. Somebody technical can bypass it on their own device, but that only gives them an empty app with their own id, never Shebi's links or calls.
 - Phones set up with a name before v1.20 show the login. Their saved links stay and work again if the admin signs in there. `u/` and `&h=` stay only for links they sent.
+
+## Dead links (v1.21)
+- Before, disabling the last active link took the host page offline, so callers were stuck on "Calling…". Now the host stays reachable while it has any link, and answers "not active".
+- For when the host is offline: each dead link leaves a note on ntfy topic `tws-s-<host code>-<key>` (scheduled 70 h, readable with `sched=1` for 82 h in total, renewed every 2 days while the app is in use).
+  The caller page reads it on opening. `tws_dead` = host's list of dead keys with the time of the last note; `tws_off` = links the caller's phone knows are dead.
+- If the host app is not opened for 3.5 days and is offline, a caller who never saw the notice gets the old "Waiting for…" again.
 
 ## Address (v1.19)
 - Two hosts serve the same files: Vercel at call.kl10mallu.com (main one) and GitHub Pages at the old address. DNS is at Hostinger; kl10mallu.com itself is another site of Shabeer's.

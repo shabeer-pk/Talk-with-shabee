@@ -19,6 +19,7 @@ Free link-based calling app (no login, no server cost). Owner: Shabeer PK.
 ## Versions
 - v1.6 group-call robustness, v1.7 UI features, v1.8 permissions, v1.9 native hooks + android/
 - v1.10 spatial look + custom colour, v1.11 ring sounds + call sounds, CI APK build
+- v1.18 fix: host page stuck on "Reconnecting…" / no calls after switching apps (see Gotchas); camera switch button + double tap on the own picture, without a gap for the other side
 - v1.17 new look (Figtree font self-hosted, labelled control dock, full-height home screens on phones, chat beside the call on computers, tap the picture to hide the bars),
   screen sharing in group calls too, short links, "Call Shebi" WhatsApp card, full screen while calling, direct call for returning callers
 - v1.16 one app for everyone: a new phone first asks "Your name" (saved as `tws_me`, own identity, no password; "Shebi? Sign in here" for the owner); name editable via "Change" on the links screen; links carry `&h=<name>` so callers see "Call <name>". Owner's links unchanged (no h).
@@ -50,6 +51,9 @@ Free link-based calling app (no login, no server cost). Owner: Shabeer PK.
 - A call relays if EITHER side allows TURN, so the switch only fully stops relay when guests' phones are also capped/off.
 
 ## Gotchas
+- One phone can have two host pages alive (Android rebuilds the activity and the old WebView keeps running, or two tabs). They share one peer id, so the server told the
+  new one "taken" forever. Since v1.18: the page last in front owns the id (`tws_page`), others stand down, the PeerJS token is fixed per phone (`tws_tok`) so the id is handed over at once,
+  and coming back after 4+ s in the background opens a fresh signalling socket (`hostBack`), because the old one is often dead without a close event.
 - PeerJS fires no "close" for a MediaConnection that was never answered, on either side. Never rely on it to end ringing;
   the guest sends `{t:"gcancel"}` over a data connection instead.
 - Test calls locally (full 1:1 + group script was used for v1.15): run a PeerJS server (`npm i peer`) on 127.0.0.1:9000 and point `newPeer` at it in a scratch copy.

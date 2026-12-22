@@ -152,10 +152,14 @@
   #noVid .avatar { width:136px; height:136px; font-size:60px; margin:0 0 20px; }
   #stName { font-size:28px; font-weight:700; letter-spacing:-.02em; padding:0 24px; text-align:center; }
   #stage.hasRemote #noVid { display:none; }
-  #lvid { position:absolute; right:14px; top:calc(var(--sat) + 76px); width:28vw; max-width:170px; aspect-ratio:3/4; object-fit:cover; display:none; background:#000;
+  #lbox { position:absolute; right:14px; top:calc(var(--sat) + 76px); width:30vw; max-width:170px; aspect-ratio:3/4; display:none; overflow:hidden; background:#000;
           border-radius:20px; border:2px solid rgba(255,255,255,.85); box-shadow:0 10px 26px rgba(0,0,0,.4); }
-  #stage.hasLocal #lvid { display:block; touch-action:none; cursor:grab; z-index:4; transition:width .18s ease; }
-  #lvid.big { width:62vw; max-width:340px; }
+  #lvid { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+  .flip { position:absolute; right:6px; bottom:6px; z-index:2; width:40px; height:40px; border:0; padding:0; border-radius:50%; display:none; place-items:center; color:#fff; background:rgba(0,0,0,.55); cursor:pointer; }
+  .flip svg { width:20px; height:20px; }
+  body.cams2 #lbox .flip, body.cams2 .tile.mycam .flip { display:grid; }
+  #stage.hasLocal #lbox { display:block; touch-action:none; cursor:grab; z-index:4; transition:width .18s ease; }
+  #lbox.big { width:62vw; max-width:340px; }
 
   /* top bar */
   #topbar, #gTop { position:absolute; top:0; left:0; right:0; z-index:3; display:flex; align-items:center; gap:8px; padding:calc(var(--sat) + 12px) 12px 12px; }
@@ -294,8 +298,8 @@
     #rvid { inset:70px 14px calc(var(--dock) + 14px); width:calc(100% - 28px); height:calc(100% - 84px - var(--dock)); border-radius:26px; }
     #stage.clean #rvid { inset:0; width:100%; height:100%; border-radius:0; }
     #stage.hasRemote #topbar { background:none; }
-    #lvid { right:30px; top:86px; width:220px; max-width:none; aspect-ratio:16/10; }
-    #lvid.big { width:420px; max-width:none; }
+    #lbox { right:30px; top:86px; width:220px; max-width:none; aspect-ratio:16/10; }
+    #lbox.big { width:420px; max-width:none; }
     #gGrid { left:14px; right:14px; bottom:calc(var(--dock) + 14px); }
     #shareBar, #reactBar, #gSound { bottom:calc(var(--dock) + 24px); }
     #gSound { left:50%; right:auto; width:320px; margin-left:-160px; }
@@ -305,10 +309,10 @@
     body.chatting:has(.card) { background:var(--ink); }
     body.chatting #shareBar { left:calc(50% - 187px); }
   }
-  @media (max-height:480px) and (max-width:899px) { :root { --dock:76px; } .cb span { display:none; } #ctrls, #gCtrls { padding-top:12px; } #noVid .avatar { width:84px; height:84px; font-size:38px; margin-bottom:12px; } #lvid { width:16vw; } }
+  @media (max-height:480px) and (max-width:899px) { :root { --dock:76px; } .cb span { display:none; } #ctrls, #gCtrls { padding-top:12px; } #noVid .avatar { width:84px; height:84px; font-size:38px; margin-bottom:12px; } #lbox { width:18vw; } }
 
   /* floating mini window (Android app) */
-  body.pip #ctrls, body.pip #gCtrls, body.pip #topbar, body.pip #gTop, body.pip #appVer, body.pip #lvid, body.pip #reconn, body.pip #greconn, body.pip #shareBar, body.pip #chat { display:none !important; }
+  body.pip #ctrls, body.pip #gCtrls, body.pip #topbar, body.pip #gTop, body.pip #appVer, body.pip #lbox, body.pip #reconn, body.pip #greconn, body.pip #shareBar, body.pip #chat { display:none !important; }
   body.pip #gGrid { inset:4px; }
   body.pip #noVid { bottom:0; }
   /* nothing behind the call is drawn while it is on (keeps phones cool) */
@@ -506,7 +510,6 @@ function applyTheme(k){
   <div id="gTop">
     <button class="ibtn" id="gMini" aria-label="Minimize call" data-i="pip"></button>
     <div class="who"><b>Group call</b><div><span id="gTimer">00:00</span><span id="gCount"></span></div></div>
-    <button class="ibtn hide" id="gFlip" aria-label="Switch camera" data-i="flip"></button>
     <button class="ibtn" id="gOut" aria-label="Sound output" data-i="volume"></button>
   </div>
   <div id="gGrid" data-n="0"></div>
@@ -526,12 +529,11 @@ function applyTheme(k){
 <div id="stage" class="hide">
   <video id="rvid" autoplay playsinline muted></video>
   <div id="noVid"><div class="avatar"><span>S</span></div><div id="stName"></div></div>
-  <video id="lvid" autoplay playsinline muted></video>
+  <div id="lbox"><video id="lvid" autoplay playsinline muted></video><button class="flip" id="btnFlip" type="button" aria-label="Switch camera" data-i="flip"></button></div>
   <div id="reconn" class="hide" role="status"><span id="reconnTxt">Reconnecting…</span> <button id="btnReconNow" type="button" class="hide">Reconnect now</button></div>
   <div id="topbar">
     <button class="ibtn" id="btnMini" aria-label="Minimize call" data-i="pip"></button>
     <div class="who"><b id="tbName"></b><div><span class="timer" id="timer">00:00</span><span class="bar"><i id="mLocal2"></i></span><span class="bar"><i id="mRemote2"></i></span></div></div>
-    <button class="ibtn hide" id="btnFlip" aria-label="Switch camera" data-i="flip"></button>
     <button class="ibtn" id="btnOut" aria-label="Sound output" data-i="volume"></button>
   </div>
   <div id="ctrls">
@@ -829,8 +831,9 @@ function randId(){
   return "tws-" + Array.from(a, b => b.toString(36).padStart(2,"0")).join("").slice(0,18);
 }
 
-function newPeer(id){
-  turnApply(); return new Peer(id, { debug:0, config: PEER_CFG });
+function newPeer(id, token){
+  turnApply(); const o = { debug:0, config: PEER_CFG }; if(token) o.token = token;
+  return new Peer(id, o);
 }
 
 /* ---------- ringtone (generated WAV played through an <audio> element) ---------- */
@@ -1160,10 +1163,11 @@ async function outOpen(){
 $("outClose").onclick = () => $("outSheet").classList.add("hide");
 try{ navigator.mediaDevices.addEventListener("devicechange", () => { OUT.id = ""; outEls().forEach(el => { try{ if(el.setSinkId) el.setSinkId(""); }catch(e){} }); }); }catch(e){}
 
-/* own picture: drag it anywhere, tap it to make it bigger / smaller */
+/* own picture: drag it anywhere, tap it to make it bigger / smaller, double tap (or its button) to switch the camera */
 (() => {
-  const v = $("lvid"); let sx = 0, sy = 0, ox = 0, oy = 0, moved = false, down = false;
+  const v = $("lbox"); let lastTap = 0, sx = 0, sy = 0, ox = 0, oy = 0, moved = false, down = false;
   v.addEventListener("pointerdown", e => {
+    if(e.target.closest(".flip")) return;
     down = true; moved = false; sx = e.clientX; sy = e.clientY;
     const r = v.getBoundingClientRect(), pr = v.offsetParent.getBoundingClientRect(); ox = r.left - pr.left; oy = r.top - pr.top;
     try{ v.setPointerCapture(e.pointerId); }catch(x){}
@@ -1181,6 +1185,7 @@ try{ navigator.mediaDevices.addEventListener("devicechange", () => { OUT.id = ""
     if(!down) return; down = false;
     if(!moved){
       v.classList.toggle("big");
+      const now = Date.now(); if(now - lastTap < 320){ lastTap = 0; flipCam(); } else lastTap = now;      // second tap also undoes the size change of the first
       setTimeout(() => {      // keep it on screen after it grows
         const pr = v.offsetParent.getBoundingClientRect(), r = v.getBoundingClientRect();
         if(v.style.left){ v.style.left = Math.min(Math.max(0, r.left - pr.left), pr.width - r.width) + "px"; v.style.top = Math.min(Math.max(0, r.top - pr.top), pr.height - r.height) + "px"; }
@@ -1279,7 +1284,7 @@ async function startCam(){
   $("lvid").srcObject = camStream;
   $("lvid").style.transform = facing === "user" ? "scaleX(-1)" : "none";
   stage.classList.add("hasLocal");
-  setIc($("btnCam"), "video"); $("btnCam").classList.add("off"); $("btnFlip").classList.remove("hide");
+  setIc($("btnCam"), "video"); $("btnCam").classList.add("off"); countCams();
   const sd = vSender();
   if(sd){
     try{ await sd.replaceTrack(camStream.getVideoTracks()[0]); uniCam = true; capVideo(call, 1000000, 20); netSend({ t:"cam", on:true }); watchVideoAck(); return; }catch(e){ uniCam = false; }
@@ -1318,7 +1323,7 @@ function stopCam(){
   if(camStream){ camStream.getTracks().forEach(t => t.stop()); camStream = null; }
   if(vOut){ try{ vOut.close(); }catch(e){} vOut = null; }
   $("lvid").srcObject = null; stage.classList.remove("hasLocal");
-  setIc($("btnCam"), "videooff"); $("btnCam").classList.remove("off"); $("btnFlip").classList.add("hide");
+  setIc($("btnCam"), "videooff"); $("btnCam").classList.remove("off");
 }
 function endVideo(){
   stopCam();
@@ -1326,7 +1331,31 @@ function endVideo(){
   $("rvid").srcObject = null; stage.classList.remove("hasRemote");
 }
 $("btnCam").onclick = () => { camStream ? stopCam() : startCam(); };
-$("btnFlip").onclick = async () => { facing = facing === "user" ? "environment" : "user"; stopCam(); await startCam(); };
+// the switch button only makes sense with two cameras
+async function countCams(){ try{ document.body.classList.toggle("cams2", (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput").length > 1); }catch(e){} }
+let flipping = false;
+// open the other camera; most phones cannot run both at once, so the old one is closed first. Falls back to the old one.
+async function otherCam(old, from, w, h, fps){
+  const to = from === "user" ? "environment" : "user";
+  old.getTracks().forEach(t => t.stop());
+  for(const f of [to, from]){
+    try{ const st = await getCam(f, w, h, fps); try{ st.getVideoTracks()[0].contentHint = "motion"; }catch(x){} return { st, f }; }catch(e){}
+  }
+  return null;
+}
+async function flipCam(){
+  if(!camStream || flipping || !document.body.classList.contains("cams2")) return;
+  flipping = true;
+  const r = await otherCam(camStream, facing, 960, 540, 20); flipping = false;
+  if(!call || !stage.classList.contains("hasLocal")){ if(r) r.st.getTracks().forEach(t => t.stop()); return; }      // hung up or camera off meanwhile
+  if(!r){ stopCam(); toast("Could not switch the camera."); return; }
+  camStream = r.st; facing = r.f;
+  $("lvid").srcObject = camStream; $("lvid").style.transform = facing === "user" ? "scaleX(-1)" : "none";
+  if(sharing) return;
+  const t = camStream.getVideoTracks()[0], sd = uniCam ? vSender() : (vOut && vOut.peerConnection ? vOut.peerConnection.getSenders().find(x => x.track && x.track.kind === "video") : null);
+  if(sd) sd.replaceTrack(t).catch(() => {});
+}
+$("btnFlip").onclick = flipCam;
 
 
 /* ================= GROUP CALL (mesh, up to 4 people) ================= */
@@ -1406,7 +1435,7 @@ function gSelfView(){       // own tile: camera, or a small view of the shared s
   const v = G.selfTile && G.selfTile.querySelector("video"); if(!v) return;
   const src = G.share || G.cam;
   v.srcObject = src; v.style.transform = !G.share && G.facing === "user" ? "scaleX(-1)" : "none"; v.style.objectFit = G.share ? "contain" : "";
-  G.selfTile.classList.toggle("hasVid", !!src); if(src) v.play().catch(()=>{});
+  G.selfTile.classList.toggle("hasVid", !!src); G.selfTile.classList.toggle("mycam", !!G.cam && !G.share); if(src) v.play().catch(()=>{});
 }
 async function gStartShare(){
   if(!G.live) return;
@@ -1542,6 +1571,9 @@ function gStart(){
   G.live = true;
   $("gGrid").innerHTML = ""; $("gGrid").classList.remove("present", "focusing"); G.peers.clear();
   G.selfTile = gMakeTile("You");
+  { const b = document.createElement("button"); b.type = "button"; b.className = "flip"; b.setAttribute("aria-label", "Switch camera"); b.innerHTML = ICONS.flip;
+    b.onclick = e => { e.stopPropagation(); gFlipCam(); }; G.selfTile.appendChild(b); }
+  G.selfTile.ondblclick = gFlipCam;
   speakWatch(G.local, G.selfTile);
   $("gstage").classList.remove("hide"); show("none"); armGuard(); setMedia();
   const t0 = Date.now(); clearInterval(G.timerInt);
@@ -1561,14 +1593,14 @@ async function gStartCam(){
     try{ G.cam.getVideoTracks()[0].contentHint = "motion"; }catch(x){}
   }catch(e){ G.cam = null; camError(e); return; }
   gSelfView();
-  setIc($("gCam"), "video"); $("gCam").classList.add("off"); $("gFlip").classList.remove("hide");
+  setIc($("gCam"), "video"); $("gCam").classList.add("off"); countCams();
   if(!G.share) gPushVideo();
 }
 function gStopCam(){
   if(G.cam){ G.cam.getTracks().forEach(t => t.stop()); G.cam = null; }
   if(!G.share) gPushVideo();
   gSelfView();
-  setIc($("gCam"), "videooff"); $("gCam").classList.remove("off"); $("gFlip").classList.add("hide");
+  setIc($("gCam"), "videooff"); $("gCam").classList.remove("off");
 }
 function gEnd(){
   cue("end");
@@ -1590,7 +1622,18 @@ $("gMute").onclick = () => {
   setIc($("gMute"), t.enabled ? "mic" : "micoff"); setLabel($("gMute"), t.enabled ? "Mute" : "Unmute"); $("gMute").classList.toggle("off", !t.enabled);
 };
 $("gCam").onclick = () => { G.cam ? gStopCam() : gStartCam(); };
-$("gFlip").onclick = async () => { G.facing = G.facing === "user" ? "environment" : "user"; gStopCam(); await gStartCam(); };
+async function gFlipCam(){
+  if(!G.cam || flipping || !document.body.classList.contains("cams2")) return;
+  flipping = true; const was = G.cam;
+  const r = await otherCam(was, G.facing, GROUP_VIDEO.width, GROUP_VIDEO.height, GROUP_VIDEO.fps); flipping = false;
+  if(!G.live || G.cam !== was){ if(r) r.st.getTracks().forEach(t => t.stop()); return; }
+  if(!r){ gStopCam(); toast("Could not switch the camera."); return; }
+  G.cam = r.st; G.facing = r.f; gSelfView();
+  if(!G.share) G.peers.forEach(e => {
+    const pc = e.vout && e.vout.peerConnection, sd = pc && pc.getSenders().find(x => x.track && x.track.kind === "video");
+    if(sd) sd.replaceTrack(r.st.getVideoTracks()[0]).catch(() => gSendVideo(e)); else gSendVideo(e);
+  });
+}
 $("gEnd").onclick = () => { if(G.isHost) hostGroupEnd("Group call ended"); else gGuestEnd("You left the call."); };
 
 /* ---- host side of the group ---- */
@@ -1768,7 +1811,7 @@ function openChat(){
   $("reactBar").classList.add("hide"); $("chat").classList.remove("hide"); chatEmpty();
   setTimeout(() => $("chatList").scrollTop = $("chatList").scrollHeight, 0);
 }
-function unpinSelf(){ if(innerWidth >= 900){ const v = $("lvid"); v.style.left = v.style.top = v.style.right = ""; } }   // the stage changed width: put the own picture back in its corner
+function unpinSelf(){ if(innerWidth >= 900){ const v = $("lbox"); v.style.left = v.style.top = v.style.right = ""; } }   // the stage changed width: put the own picture back in its corner
 function closeChat(){ if(CH.open) unpinSelf(); CH.open = false; document.body.classList.remove("chatting"); $("chat").classList.add("hide"); $("emojiGrid").classList.add("hide"); }
 function clearChat(){
   closeChat(); $("chatList").innerHTML = ""; CH.unread = 0; CH.dc = null; setBadges();
@@ -1958,7 +2001,7 @@ function signOut(){
 }
 
 /* ================= HOST (you) ================= */
-let linkActive = false, creating = false, incomingActive = false;
+let linkActive = false, creating = false, creatingAt = 0, incomingActive = false;
 let ringK = "", ringLabel = "", curHist = null, lastSig = "", deferredInstall = null;
 
 /* ---- links: every link has its own key, label, type and expiry. The key is checked when someone calls. ---- */
@@ -2039,7 +2082,31 @@ function syncPeer(){
   if(getLinks().length){ setSub("No active links. Create a new one."); show("vShare"); }
   else{ setSub("Create a link and send it on WhatsApp"); $("btnCreateCancel").classList.add("hide"); show("vCreate"); }
 }
+/* Only one page of this phone may answer on its id. Android can rebuild the app's screen and leave the old page running unseen;
+   that page used to keep the id, so the new one was stuck on "Reconnecting…" and got no calls. The page last looked at owns the id. */
+const PAGE = randId();
+let hiddenAt = 0;
+function claimPage(){ try{ localStorage.setItem("tws_page", PAGE); }catch(e){} }
+function ownsPage(){ try{ return localStorage.getItem("tws_page") === PAGE; }catch(e){ return true; } }
+function standDown(){
+  if(!hostStarted || ownsPage() || busy()) return;
+  if(peer){ const p = peer; peer = null; try{ p.destroy(); }catch(e){} }
+  creating = false; if(activeLinks().length) setSub("Calls ring in the other open window. Tap here to use this one.");
+}
+function hostBack(){            // this page is in front (again)
+  const mineAlready = ownsPage(), away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
+  claimPage();
+  // after a while in the background the line to the call server is often dead without the page being told: open a fresh one
+  if(mineAlready && away > 4000 && !busy() && peer && peer.open && !peer.destroyed){ try{ peer.disconnect(); }catch(e){} }
+  hostWatchdog();
+}
+function hostToken(){           // same secret every time, so the call server hands the id back at once instead of saying "taken"
+  let t = null; try{ t = localStorage.getItem("tws_tok"); if(!t){ t = randId().slice(4); localStorage.setItem("tws_tok", t); } }catch(e){}
+  return t || undefined;
+}
 function hostWatchdog(){
+  if(!ownsPage()){ standDown(); return; }
+  if(creating && Date.now() - creatingAt > 12000){ creating = false; if(peer && !peer.open && !busy()){ const p = peer; peer = null; try{ p.destroy(); }catch(e){} } }   // no answer from the call server: start over
   renderLinks();
   if(!activeLinks().length){ if(linkActive || peer) syncPeer(); return; }
   linkActive = true;
@@ -2142,7 +2209,7 @@ function hostSetup(){
   hostStart();
 }
 function hostStart(){
-  if(hostStarted) return; hostStarted = true;
+  if(hostStarted) return; hostStarted = true; claimPage();
   $("vLogin").classList.add("hide"); $("vSetup").classList.add("hide"); $("vMine").classList.add("hide");
   showMeRow();
   if(ADMIN_HASH){ $("btnSignOut").classList.remove("hide"); $("btnSignOut").onclick = signOut; }
@@ -2190,7 +2257,10 @@ function hostStart(){
   else if(getLinks().length){ renderLinks(true); setSub("No active links. Create a new one."); show("vShare"); }
   else{ setSub("Create a link and send it on WhatsApp"); show("vCreate"); }
   setInterval(hostWatchdog, 10000);
-  document.addEventListener("visibilitychange", () => { if(!document.hidden) hostWatchdog(); });
+  document.addEventListener("visibilitychange", () => { if(document.hidden) hiddenAt = Date.now(); else hostBack(); });
+  window.addEventListener("focus", () => { if(!ownsPage()) hostBack(); });
+  window.addEventListener("pointerdown", () => { if(!ownsPage()) hostBack(); });
+  window.addEventListener("storage", e => { if(e.key === "tws_page") standDown(); });
   window.addEventListener("online", hostWatchdog);
 }
 
@@ -2205,13 +2275,13 @@ function tellGuest(id, reason){
 
 async function createLink(){
   if(creating) return;
-  creating = true; linkActive = true;
+  creating = true; creatingAt = Date.now(); linkActive = true;
   await iceReady;
   const id = localStorage.getItem("tws_id") || randId();
   localStorage.setItem("tws_id", id);
   try{ if(window.TwsNative) TwsNative.setTopic(hostTopics().join(",")); }catch(e){}   // the Android app listens for calls on these topics (ntfy takes a comma list)
   nativeLinks();
-  const p = newPeer(shortId(id)); peer = p;
+  const p = newPeer(shortId(id), hostToken()); peer = p;
 
   p.on("open", () => {
     creating = false;
@@ -2280,10 +2350,11 @@ async function createLink(){
     nativeAutoAnswer();
   });
 
-  p.on("disconnected", () => { try{ if(!p.destroyed) p.reconnect(); }catch(e){} });
+  p.on("disconnected", () => { try{ if(!p.destroyed && peer === p) p.reconnect(); }catch(e){} });
   p.on("error", e => {
+    if(peer !== p) return;
     creating = false;
-    if(e.type === "unavailable-id"){ setSub("Reconnecting…"); try{ p.destroy(); }catch(x){} return; }   // watchdog retries shortly
+    if(e.type === "unavailable-id"){ setSub("Reconnecting…"); try{ p.destroy(); }catch(x){} setTimeout(hostWatchdog, 3000); return; }
     if(["network","server-error","socket-error","socket-closed"].includes(e.type)){ setSub("Network problem, reconnecting…"); return; }
     setSub("Connection problem (" + e.type + ").");
   });
@@ -2536,7 +2607,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.17 · 22 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.18 · 22 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

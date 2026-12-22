@@ -419,14 +419,7 @@ function applyTheme(k){
     <label class="chk"><input type="checkbox" id="lgKeep" checked><span>Keep me signed in on this phone</span></label>
     <button class="btn primary" id="btnLogin" type="submit" data-i="lock">Sign in</button>
     <div class="note" id="lgMsg" role="status"></div>
-    <button class="btn ghost" id="btnNotOwner" type="button" data-i="back">Not Shebi? Use your own name</button>
-  </form>
-  <form id="vMine" class="hide" autocomplete="on">
-    <input class="txt" id="meName" placeholder="Your name" maxlength="20" autocomplete="name">
-    <button class="btn primary" id="btnMine" type="submit" data-i="phone">Start</button>
-    <div class="note">People who call you will see this name. You can change it later. Free, no account: your links, calls and history stay on this phone.</div>
-    <div class="note" id="meMsg" role="status"></div>
-    <button class="btn ghost" id="btnOwner" type="button" data-i="lock">Shebi? Sign in here</button>
+    <div class="note">Only Shebi can sign in here. To call Shebi, open the call link Shebi sent you.<br>ഷെബിയെ വിളിക്കാൻ, ഷെബി അയച്ച ലിങ്ക് തുറക്കുക.</div>
   </form>
   <form id="vSetup" class="hide" autocomplete="off">
     <input class="txt" id="suUser" placeholder="Choose a username" autocapitalize="none" spellcheck="false">
@@ -474,7 +467,6 @@ function applyTheme(k){
 
   <!-- HOST: my links -->
   <div id="vShare" class="hide">
-    <div class="note hide" id="meRow" style="margin:0 0 10px">Your name: <b id="meNow"></b> · <a href="#" id="btnEditName" style="color:inherit">Change</a></div>
     <button class="btn tint hide" id="btnAlerts" data-i="bell">Turn on ring sound and alerts</button>
     <div id="linkList"></div>
     <div class="row2 sp">
@@ -603,16 +595,15 @@ function applyTheme(k){
 if(window.TWS_MOVING) throw new Error("Moving to " + NEW_HOME);   // already on the way to the new address: start nothing here
 /* ================= CONFIG ================= */
 const OWNER_NAME = "Shebi";       // the admin (password) account
-// Whose app is this? A guest page takes the name from the link (&h=); anyone else who set up their own copy has it saved.
-let HOST_NAME = (() => {
+// Only the admin can receive calls. Links made while the app was open to everyone (v1.16 to v1.19) still carry a name (&h=), so callers see the right one.
+const HOST_NAME = (() => {
   try{
     const q = new URLSearchParams(location.search);
     if(q.get("r")) return (q.get("h") || "").trim().slice(0, 20) || OWNER_NAME;
-    return (localStorage.getItem("tws_me") || "").trim().slice(0, 20) || OWNER_NAME;
+    return OWNER_NAME;
   }catch(e){ return OWNER_NAME; }
 })();
 function paintAv(n){ try{ document.querySelector("#av span").textContent = ((n || HOST_NAME || "?").trim().charAt(0) || "?").toUpperCase(); }catch(e){} }
-function ownName(){ try{ return (localStorage.getItem("tws_me") || "").trim(); }catch(e){ return ""; } }
 const ADMIN_PIN = "";            // set e.g. "4821" to require a PIN before creating links ("" = off)
 // FREE TURN relay (Open Relay by Metered: free account, 20 GB/month).
 // Sign up at https://www.metered.ca/tools/openrelay/ , then paste your credentials URL here, e.g.
@@ -734,7 +725,7 @@ document.querySelectorAll("[data-i]").forEach(el => {
 });
 ["btnChat","gChat"].forEach(id => { const b = document.createElement("b"); b.className = "badge hide"; $(id).appendChild(b); });
 
-const views = ["vMine","vLogin","vSetup","vCreate","vShare","vHist","vGuest","vIncoming"];
+const views = ["vLogin","vSetup","vCreate","vShare","vHist","vGuest","vIncoming"];
 function show(v){ views.forEach(x => $(x).classList.toggle("hide", x !== v)); }
 function setSub(t){ $("sub").textContent = t; }
 let toastT = null;
@@ -1950,8 +1941,7 @@ async function deriveHash(user, pass, saltHex){
 }
 function isAuthed(){ return !!ADMIN_HASH && (localStorage.getItem("tws_auth") === ADMIN_HASH || sessionStorage.getItem("tws_auth") === ADMIN_HASH); }
 function showLogin(){
-  setSub("Sign in to manage your call links"); show("vLogin");
-  $("btnNotOwner").onclick = () => showMine();
+  setSub("Admin sign in"); show("vLogin");
   $("title").textContent = "Talk with " + OWNER_NAME; paintAv(OWNER_NAME);
   let fails = +sessionStorage.getItem("tws_fails") || 0, lockUntil = +sessionStorage.getItem("tws_lock") || 0;
   $("vLogin").onsubmit = async e => {
@@ -1997,41 +1987,8 @@ function showSetup(){
     $("btnSetup").disabled = false;
   };
 }
-function showMine(){
-  const editing = hostStarted;                         // "Change" on the links screen reuses this form
-  setSub(editing ? "Change your name" : "Type your name to get your own calling links"); show("vMine");
-  if(!editing){ $("title").textContent = "Talk"; paintAv("T"); }
-  $("meName").value = editing ? ownName() : ""; $("meMsg").textContent = "";
-  $("btnOwner").classList.toggle("hide", editing);
-  setLabel($("btnMine"), editing ? "Save" : "Start");
-  $("btnOwner").onclick = () => { $("title").textContent = "Talk with " + OWNER_NAME; paintAv(OWNER_NAME); showLogin(); };
-  $("vMine").onsubmit = e => {
-    e.preventDefault();
-    const n = cleanName($("meName").value);
-    const bad = nameProblem(n); if(bad){ $("meMsg").textContent = bad; return; }
-    try{ localStorage.setItem("tws_me", n); }catch(x){}
-    HOST_NAME = n; $("title").textContent = "Talk with " + n; paintAv();
-    if(editing){
-      showMeRow(); renderLinks(true); setSub("Waiting for a call…"); show("vShare");
-      toast("Name changed. Copy your links again so people see the new name.", 6000);
-      return;
-    }
-    hostStart();
-  };
-}
-function cleanName(v){ return String(v || "").trim().replace(/\s+/g, " ").slice(0, 20); }
-function nameProblem(n){
-  if(n.length < 2) return "Type your name (at least 2 letters).";
-  if(n.toLowerCase() === OWNER_NAME.toLowerCase()) return "That name is taken. Add your surname or a nickname.";
-  return "";
-}
-function showMeRow(){
-  const r = $("meRow"); if(!r) return;
-  const n = ownName(); r.classList.toggle("hide", !n);
-  if(n){ $("meNow").textContent = n; $("btnEditName").onclick = e => { e.preventDefault(); if(!busy()) showMine(); }; }
-}
 function signOut(){
-  localStorage.removeItem("tws_auth"); sessionStorage.removeItem("tws_auth"); localStorage.removeItem("tws_me");
+  localStorage.removeItem("tws_auth"); sessionStorage.removeItem("tws_auth");
   if(peer){ try{ peer.destroy(); }catch(e){} peer = null; }
   location.reload();
 }
@@ -2053,18 +2010,16 @@ function patchLink(k, fn){ const a = getLinks(), l = a.find(x => x.k === k); if(
 function busy(){ return !!(call || incomingActive || G.live || rejoining); }
 function fmtT(t){ return new Date(t).toLocaleString([], { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }); }
 function fmtD(sec){ sec = Math.max(0, sec | 0); return String(Math.floor(sec/60)).padStart(2,"0") + ":" + String(sec % 60).padStart(2,"0"); }
-function linkUrl(l){ const h = ownName(); return linkUrl0(l) + (h ? "&h=" + encodeURIComponent(h) : ""); }
 /* The host answers on a short code: the first 10 characters of this phone's id. Links sent earlier carry the long id,
    and the page shortens it the same way, so they reach the same place. */
 function shortId(id){ return String(id || "").slice(0, 14); }                      // "tws-" + 10
 function hostTopic(){ return shortId(localStorage.getItem("tws_id")).replace("tws-", "tws-n-"); }
 function hostTopics(){ const t = hostTopic(), old = localStorage.getItem("tws_topic"); return old && old !== t ? [t, old] : [t]; }   // alerts from links sent earlier use the old topic
 function newKey(){ const A = "abcdefghijklmnopqrstuvwxyz0123456789"; let o = ""; while(o.length < 6){ const b = crypto.getRandomValues(new Uint8Array(1))[0]; if(b < 252) o += A[b % 36]; } return o; }
-function linkUrl0(l){
+function linkUrl(l){
   const col = curTheme === "spatial" ? "" : (isCustom(curTheme) ? curTheme : curTheme.charAt(0)), fl = (l.type === "group" ? "G" : "") + (l.pin ? "P" : "");
-  // links from people using their own name go through u/, whose WhatsApp card does not say "Shebi"
   const home = location.hostname === OLD_HOST ? NEW_HOME : location.origin + location.pathname.replace(/index\.html$/, "");   // older Android apps still run on the old address
-  return home + (ownName() ? "u/" : "") + "?" + shortId(localStorage.getItem("tws_id")).slice(4) + l.k + (col || fl ? "." + col + fl : "");
+  return home + "?" + shortId(localStorage.getItem("tws_id")).slice(4) + l.k + (col || fl ? "." + col + fl : "");
 }
 function linkMeta(l){
   const t = l.type === "group" ? "Group (up to " + GMAX + ")" : "1-to-1";
@@ -2239,16 +2194,18 @@ $("btnInstall").onclick = async () => { if(!deferredInstall) return; try{ deferr
 let hostStarted = false;
 function hostSetup(){
   $("title").textContent = "Talk with " + HOST_NAME; paintAv();
-  if(ownName()){ hostStart(); return; }                                   // anyone using the app with their own name
-  if(!isAuthed()){ showMine(); return; }                                  // new phone: ask for a name (Shebi can sign in from there)
   if(!ADMIN_HASH){ showSetup(); return; }
-  if(!isAuthed()){ showLogin(); return; }
+  if(!isAuthed()){                                                        // nobody gets in without the admin password
+    // a phone set up with just a name (v1.16 to v1.19): its links and history stay saved, but it must not ring until the admin signs in
+    try{ if(localStorage.getItem("tws_me") && window.TwsNative && TwsNative.setLinks) TwsNative.setLinks("[]"); }catch(e){}
+    showLogin(); return;
+  }
   hostStart();
 }
 function hostStart(){
   if(hostStarted) return; hostStarted = true; claimPage();
-  $("vLogin").classList.add("hide"); $("vSetup").classList.add("hide"); $("vMine").classList.add("hide");
-  showMeRow();
+  $("vLogin").classList.add("hide"); $("vSetup").classList.add("hide");
+  try{ localStorage.removeItem("tws_me"); }catch(e){}
   if(ADMIN_HASH){ $("btnSignOut").classList.remove("hide"); $("btnSignOut").onclick = signOut; }
   ["tws_mode","tws_exp","tws_type"].forEach(k => localStorage.removeItem(k));   // settings of the old single-link version
   if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
@@ -2644,7 +2601,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.19 · 22 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.20 · 22 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

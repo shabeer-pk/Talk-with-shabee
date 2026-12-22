@@ -12,262 +12,312 @@
 <meta name="apple-mobile-web-app-title" content="Shebi Talk">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Talk with Shebi">
-<meta property="og:title" content="Talk with Shebi">
-<meta property="og:description" content="Join my private call. Tap the link, no sign-up needed.">
-<meta property="og:image" content="https://shabeer-pk.github.io/Talk-with-shabee/og.png">
+<meta property="og:title" content="Call Shebi">
+<meta property="og:description" content="Tap to call. Free, nothing to install, no sign-up.">
+<meta property="og:image" content="https://shabeer-pk.github.io/Talk-with-shabee/call-shebi.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:url" content="https://shabeer-pk.github.io/Talk-with-shabee/">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://shabeer-pk.github.io/Talk-with-shabee/og.png">
+<meta name="twitter:image" content="https://shabeer-pk.github.io/Talk-with-shabee/call-shebi.png">
 <script>
-/* short links: ?c=<id>.<alerts>.<key>.<colour>[.G]  is expanded to the full form before anything reads it */
+/* Call links are expanded to the full form (?r=&n=&k=...) before anything reads them.
+   now:   ?<host code, 10><link key>[.<colour><flags>]   e.g. ?k3v09x1m2pq7d4za  or  ?k3v09x1m2pq7d4za.oGP   (the alert topic follows from the host code)
+   older: ?c=<id>.<alerts>.<key>.<colour>[.flags]   and the full form itself. Both keep working. */
 (function(){
   try{
-    var u = new URLSearchParams(location.search), c = u.get("c"); if(!c) return;
-    var a = c.split("."); if(a.length < 4) return;
+    var u = new URLSearchParams(location.search), c = u.get("c");
     var T = { o:"ocean", s:"spatial", e:"emerald", g:"graphite", v:"violet", r:"rose", c:"classic" };
+    var m = /^\?([a-z0-9]{10})([a-z0-9]{6,10})(?:\.(x[0-9a-f]{6}|[a-z])?([GP]*))?(?==?(?:&|$))/.exec(location.search);
+    if(m){
+      var f = m[4] || "";
+      history.replaceState(null, "", location.pathname + "?r=tws-" + m[1] + "&n=tws-n-" + m[1] + "&k=" + m[2] + (f.indexOf("G") >= 0 ? "&g=1" : "") + (f.indexOf("P") >= 0 ? "&p=1" : "")
+        + "&th=" + (m[3] && m[3].length === 7 ? m[3] : (T[m[3]] || "spatial")) + (u.get("h") ? "&h=" + encodeURIComponent(u.get("h")) : ""));
+      return;
+    }
+    if(!c) return;
+    var a = c.split("."); if(a.length < 4) return;
     var q = "?r=tws-" + a[0] + "&n=tws-n-" + a[1] + "&k=" + a[2] + ((a[4] || "").indexOf("G") >= 0 ? "&g=1" : "") + ((a[4] || "").indexOf("P") >= 0 ? "&p=1" : "") + "&th=" + (/^x[0-9a-f]{6}$/.test(a[3]) ? a[3] : (T[a[3]] || "spatial"));
+    if(u.get("h")) q += "&h=" + encodeURIComponent(u.get("h"));
     history.replaceState(null, "", location.pathname + q);
   }catch(e){}
 })();
 </script>
 <style>
+  @font-face { font-family:"Figtree"; src:url("figtree.woff2") format("woff2"); font-weight:300 900; font-display:swap; }
   :root { --ink:#0a1424; --c1:#1a73e8; --c2:#0b3d91; --c3:#8ab4f8; --p1:#1a73e8; --p2:#1558c0; --tint:#a8c7fa; --glow:138,180,248;
           --stage:#12305a; --sheet1:rgba(22,40,72,.88); --sheet2:rgba(8,16,32,.95); --cardfb:rgba(12,24,44,.92);
-          --glass:rgba(255,255,255,.10); --glass2:rgba(255,255,255,.18); --line:rgba(255,255,255,.2);
-          --txt:#f2f7fa; --mut:#a9bcc6; --ok:#2fd49a; --bad:#ff5d6c; --sun:#ffc48a; }
+          --fill:rgba(255,255,255,.08); --fill2:rgba(255,255,255,.14); --line:rgba(255,255,255,.12);
+          --txt:#f4f7fa; --mut:#b3c0cc; --ok:#2fd49a; --bad:#ff6b78; --sun:#ffc48a; --call:#1fa971; --end:#e23b4e;
+          --panel:color-mix(in srgb, var(--ink) 86%, #fff);
+          --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px); --dock:104px; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; }
-  body { background:var(--ink); color:var(--txt); font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
-         display:flex; align-items:center; justify-content:center; padding:20px; overflow:hidden; }
+  body { background:var(--ink); color:var(--txt); font-family:"Figtree",system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Malayalam",sans-serif;
+         display:flex; align-items:center; justify-content:center; padding:20px 20px 30px; overflow:hidden; }
+  button, input, select, textarea { font-family:inherit; }
   .hide { display:none !important; }
   svg { display:block; }
+  :focus-visible { outline:2px solid var(--sun); outline-offset:2px; }
 
-  /* ambient aurora behind the glass */
-  .bg { position:fixed; inset:0; z-index:0; overflow:hidden; }
-  .bg i { position:absolute; border-radius:50%; filter:blur(70px); opacity:.75; animation:drift 26s ease-in-out infinite alternate; }
-  .bg i:nth-child(1) { width:62vmax; height:62vmax; left:-22vmax; top:-18vmax; background:var(--c1); }
-  .bg i:nth-child(2) { width:58vmax; height:58vmax; right:-20vmax; bottom:-22vmax; background:var(--c2); animation-duration:32s; }
-  .bg i:nth-child(3) { width:34vmax; height:34vmax; left:30%; top:42%; background:var(--c3); opacity:.28; animation-duration:38s; }
-  @keyframes drift { to { transform:translate(7vmax,5vmax) scale(1.12); } }
+  /* one still wash of the theme colour behind the home screens */
+  .bg { position:fixed; inset:0; z-index:0; background:linear-gradient(180deg, var(--c2) 0%, var(--stage) 26%, var(--ink) 74%); }
+  .bg i { display:none; }
 
-  .card { position:relative; z-index:1; width:min(100%,400px); max-height:100%; overflow:auto; padding:34px 24px 24px; border-radius:34px; text-align:center;
-          background:linear-gradient(160deg,rgba(255,255,255,.17),rgba(255,255,255,.05));
-          border:1px solid var(--line); box-shadow:0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.38);
-          -webkit-backdrop-filter:blur(28px) saturate(150%); backdrop-filter:blur(28px) saturate(150%); }
-  @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) { .card { background:var(--cardfb); } }
-
-  /* glass bubble avatar */
-  .avatar { width:104px; height:104px; border-radius:50%; margin:0 auto 18px; display:grid; place-items:center; font-size:44px; font-weight:700;
-            background:radial-gradient(circle at 30% 22%, rgba(255,255,255,.6), rgba(255,255,255,0) 42%), linear-gradient(145deg,var(--p1),var(--p2));
-            border:1px solid rgba(255,255,255,.45);
-            box-shadow:inset 0 -12px 26px rgba(0,0,0,.28), inset 0 6px 14px rgba(255,255,255,.32), 0 18px 40px rgba(20,60,120,.45); }
-  .avatar.ring { animation:ripple 1.5s infinite; }
-  @keyframes ripple { 0% { box-shadow:inset 0 -12px 26px rgba(0,0,0,.28), 0 0 0 0 rgba(var(--glow),.55); } 100% { box-shadow:inset 0 -12px 26px rgba(0,0,0,.28), 0 0 0 30px rgba(var(--glow),0); } }
-
-  h1 { font-size:26px; font-weight:700; letter-spacing:-.01em; margin-bottom:6px; }
-  .sub { color:var(--mut); font-size:14.5px; line-height:1.45; min-height:22px; margin-bottom:22px; }
-  .note { color:var(--mut); font-size:12.5px; line-height:1.5; margin-top:14px; }
+  /* ===== home screens ===== */
+  .card { position:relative; z-index:1; width:min(100%,430px); max-height:100%; overflow:auto; padding:36px 26px 26px; border-radius:32px; text-align:center;
+          background:var(--panel); border:1px solid var(--line); box-shadow:0 30px 70px rgba(0,0,0,.4); scrollbar-width:thin; scrollbar-color:var(--fill2) transparent; }
+  .avatar { width:112px; height:112px; border-radius:38%; margin:0 auto 20px; display:grid; place-items:center; font-size:50px; font-weight:700; color:#fff; flex:none;
+            background:linear-gradient(150deg,var(--p1),var(--p2)); }
+  .avatar.ring { animation:ripple 1.6s ease-out infinite; }
+  @keyframes ripple { 0% { box-shadow:0 0 0 0 rgba(var(--glow),.5), 0 0 0 0 rgba(var(--glow),.3); } 100% { box-shadow:0 0 0 22px rgba(var(--glow),0), 0 0 0 46px rgba(var(--glow),0); } }
+  h1 { font-size:30px; font-weight:700; letter-spacing:-.022em; line-height:1.12; margin-bottom:8px; text-wrap:balance; }
+  .sub { color:var(--mut); font-size:15.5px; line-height:1.45; min-height:22px; margin-bottom:24px; text-wrap:balance; }
+  .note { color:var(--mut); font-size:13px; line-height:1.55; margin-top:14px; }
   .note b { color:var(--tint); font-weight:600; user-select:all; word-break:break-all; }
+  /* list screens: small header on one line, so the content starts at the top */
+  .card:has(#vShare:not(.hide)), .card:has(#vCreate:not(.hide)), .card:has(#vHist:not(.hide)) { display:grid; grid-template-columns:auto 1fr; column-gap:14px; align-content:start; text-align:left; padding-top:26px; }
+  .card:has(#vShare:not(.hide)) > *, .card:has(#vCreate:not(.hide)) > *, .card:has(#vHist:not(.hide)) > * { grid-column:1 / -1; min-width:0; }
+  .card:has(#vShare:not(.hide)) > .avatar, .card:has(#vCreate:not(.hide)) > .avatar, .card:has(#vHist:not(.hide)) > .avatar { grid-column:1; grid-row:1 / span 2; width:54px; height:54px; font-size:25px; margin:0 0 20px; }
+  .card:has(#vShare:not(.hide)) > h1, .card:has(#vCreate:not(.hide)) > h1, .card:has(#vHist:not(.hide)) > h1 { grid-column:2; font-size:21px; margin:3px 0 2px; }
+  .card:has(#vShare:not(.hide)) > .sub, .card:has(#vCreate:not(.hide)) > .sub, .card:has(#vHist:not(.hide)) > .sub { grid-column:2; font-size:14px; margin-bottom:20px; text-wrap:wrap; }
+
+  .card:has(#vIncoming:not(.hide)) > .sub { font-size:24px; font-weight:600; color:var(--txt); }
+  .card:has(#vIncoming:not(.hide)) > h1 { font-size:17px; font-weight:500; letter-spacing:0; color:var(--mut); }
+  .card:has(#vIncoming:not(.hide)) > .btn { display:none; }
 
   /* buttons */
-  .btn { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; margin-top:10px; padding:15px 18px; border-radius:18px;
-         border:1px solid var(--line); font-weight:600; font-size:16px; line-height:1.2; font-family:inherit; color:#fff; cursor:pointer;
-         background:var(--glass); box-shadow:inset 0 1px 0 rgba(255,255,255,.3);
-         -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); transition:transform .12s ease, filter .2s ease; }
-  .btn svg { width:20px; height:20px; flex:none; }
-  .btn:active { transform:scale(.97); }
-  .btn:hover { filter:brightness(1.08); }
-  .btn:focus-visible, .cb:focus-visible, .ibtn:focus-visible, select:focus-visible, .txt:focus-visible { outline:2px solid var(--sun); outline-offset:2px; }
+  .btn { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:54px; margin-top:10px; padding:14px 18px; border-radius:18px; border:0;
+         font-weight:600; font-size:16.5px; line-height:1.2; color:#fff; cursor:pointer; background:var(--fill2); transition:transform .12s ease, filter .15s ease; }
+  .btn svg { width:21px; height:21px; flex:none; }
+  .btn:active { transform:scale(.975); }
+  @media (hover:hover) { .btn:hover, .cb:hover svg { filter:brightness(1.12); } }
   .btn:disabled { opacity:.55; }
-  .btn.primary { background:linear-gradient(135deg,var(--p1),var(--p2)); border-color:rgba(255,255,255,.38); box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 10px 26px rgba(0,0,0,.35); }
-  .btn.call    { background:linear-gradient(135deg,#43e3ab,#17a572); border-color:rgba(255,255,255,.4); box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 10px 26px rgba(23,165,114,.4); }
-  .btn.end     { background:linear-gradient(135deg,#ff7d88,#df3449); border-color:rgba(255,255,255,.38); box-shadow:inset 0 1px 0 rgba(255,255,255,.45), 0 10px 26px rgba(223,52,73,.35); }
-  .btn.wa      { background:linear-gradient(135deg,#3fe083,#1fa855); border-color:rgba(255,255,255,.38); }
-  .btn.tint    { background:rgba(255,196,138,.18); border-color:rgba(255,196,138,.5); color:#ffe3c6; }
-  .btn.ghost   { background:transparent; border-color:transparent; box-shadow:none; color:var(--mut); font-weight:500; font-size:14.5px; }
+  .btn.primary { background:linear-gradient(150deg,var(--p1),var(--p2)); }
+  .btn.call { background:var(--call); }
+  .btn.end { background:var(--end); }
+  .btn.tint { background:rgba(255,196,138,.16); color:#ffe3c6; }
+  .btn.ghost { background:transparent; color:var(--mut); font-weight:500; font-size:15px; min-height:46px; padding:10px; }
   .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  .row2 .btn { padding:14px 10px; font-size:15px; }
-  .row2.sp .btn { margin-top:10px; }
+  .row2 .btn { padding:13px 10px; font-size:15.5px; }
+  #btnCall, #btnCancel, #vIncoming .btn { min-height:64px; border-radius:22px; font-size:18px; }
 
   /* fields */
-  .fld { display:block; text-align:left; margin-bottom:10px; }
-  .fld > span { display:block; font-size:13px; color:var(--mut); margin:0 4px 6px; }
-  select, .txt { width:100%; padding:14px 16px; border-radius:16px; border:1px solid var(--line); background:rgba(0,0,0,.24); color:var(--txt); font-size:16px; font-family:inherit; }
+  .fld { display:block; text-align:left; margin-bottom:14px; }
+  .fld > span { display:block; font-size:13.5px; font-weight:500; color:var(--mut); margin:0 4px 7px; }
+  select, .txt { width:100%; padding:15px 16px; border-radius:16px; border:1px solid var(--line); background:rgba(0,0,0,.22); color:var(--txt); font-size:16px; }
+  .txt::placeholder { color:var(--mut); opacity:.85; }
   select option { color:#111; }
   textarea.txt { resize:none; min-height:84px; margin-bottom:2px; }
   input.txt { margin-bottom:10px; }
-  .linkbox { text-align:left; background:rgba(0,0,0,.28); border:1px solid var(--line); border-radius:16px; padding:13px 14px; margin:2px 0 6px;
-             font-size:12.5px; word-break:break-all; color:var(--tint); user-select:all; }
-
-  .chk { display:flex; align-items:center; gap:10px; text-align:left; color:var(--mut); font-size:14px; margin:2px 4px 8px; cursor:pointer; }
-  .chk input { width:18px; height:18px; accent-color:var(--p1); flex:none; }
+  .chk { display:flex; align-items:center; gap:10px; text-align:left; color:var(--mut); font-size:14.5px; margin:2px 4px 8px; cursor:pointer; }
+  .chk input { width:20px; height:20px; accent-color:var(--p1); flex:none; }
   textarea.code { font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace; min-height:92px; color:var(--tint); word-break:break-all; }
+  #autoBox { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 8px 8px 18px; border-radius:18px; background:var(--fill2); font-size:16px; font-weight:600; }
+  #autoBox button { min-height:42px; padding:0 20px; border:0; border-radius:13px; background:#fff; color:var(--ink); font-size:15px; font-weight:700; cursor:pointer; }
+  #vGuest:has(#btnCancel:not(.hide)) #permNote, #vGuest:has(#btnCancel:not(.hide)) #inAppNote { display:none; }
+
+  /* settings fold on the links screen */
+  .fold { margin-top:16px; border-radius:20px; background:var(--fill); }
+  .fold summary { display:flex; align-items:center; justify-content:space-between; padding:16px 18px; font-size:16px; font-weight:600; cursor:pointer; list-style:none; border-radius:20px; }
+  .fold summary::-webkit-details-marker { display:none; }
+  .fold summary::after { content:""; width:9px; height:9px; border:solid var(--mut); border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg); transition:transform .18s ease; }
+  .fold[open] summary::after { transform:translateY(2px) rotate(225deg); }
+  .fold > div { padding:2px 18px 18px; }
 
   /* audio level bars */
   #meters { margin-bottom:14px; }
   .m { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--mut); margin:6px 0; text-align:left; }
   .m span { width:64px; flex:none; }
-  .bar { flex:1; height:6px; background:rgba(255,255,255,.14); border-radius:6px; overflow:hidden; }
+  .bar { flex:1; height:5px; background:var(--fill2); border-radius:6px; overflow:hidden; }
   .bar i { display:block; height:100%; width:0; background:var(--ok); transition:width .1s; }
 
-  /* ===== 1-to-1 call screen ===== */
-  #stage, #gstage { position:fixed; inset:0; background:radial-gradient(circle at 50% 18%, var(--stage) 0%, var(--ink) 72%); overflow:hidden; }
-  #stage { z-index:50; } #gstage { z-index:55; }
-  #stage video { background:#000; }
-  #rvid { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; }
-  #stage.hasRemote #rvid { display:block; }
-  #noVid { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; }
-  #noVid .avatar { margin:0 0 10px; }
-  #stName { font-size:22px; font-weight:600; padding:0 24px; text-align:center; }
-  #stage.hasRemote #noVid { display:none; }
-  #lvid { position:absolute; right:14px; top:max(64px, calc(env(safe-area-inset-top) + 56px)); width:28vw; max-width:150px; aspect-ratio:3/4; object-fit:cover; display:none;
-          border-radius:18px; border:1.5px solid rgba(255,255,255,.4); box-shadow:0 8px 24px rgba(0,0,0,.5); }
-  #stage.hasLocal #lvid { display:block; touch-action:none; cursor:grab; z-index:4; transition:width .18s ease; }
-  #lvid.big { width:62vw; max-width:340px; }
-  #gGrid.focusing .tile:not(.focus) { display:none; }
-  #gGrid.focusing { grid-template-columns:1fr !important; grid-template-rows:1fr !important; }
-  #btnOut, #gOut { position:absolute; right:12px; top:0; width:40px; height:40px; color:#fff; background:rgba(0,0,0,.35); border-radius:50%; display:grid; place-items:center; border:0; padding:0; z-index:3; }
-  #btnOut svg, #gOut svg { width:22px; height:22px; }
-  #gOut { top:max(8px, env(safe-area-inset-top)); }
-  body.pip #ctrls, body.pip #gCtrls, body.pip #topbar, body.pip #gTop, body.pip #appVer, body.pip #lvid, body.pip #reconn, body.pip #greconn { display:none !important; }
-  #outSheet { position:fixed; left:0; right:0; bottom:0; z-index:90; background:#14202c; border-radius:22px 22px 0 0; padding:16px 16px calc(env(safe-area-inset-bottom) + 18px); box-shadow:0 -10px 40px rgba(0,0,0,.5); color:#fff; }
-  #outSheet h3 { margin:0 0 10px; font-size:16px; }
-  #outSheet button.opt { display:block; width:100%; text-align:left; padding:13px 14px; margin:0 0 6px; border-radius:14px; border:0; background:rgba(255,255,255,.08); color:#fff; font-size:15px; }
-  #outSheet button.opt.sel { background:rgba(47,143,216,.45); }
-  #outSheet p { margin:8px 2px 12px; font-size:12px; opacity:.7; line-height:1.4; }
-  #emojiGrid { max-height:176px; overflow-y:auto; -webkit-overflow-scrolling:touch; }
-  #reactBar { flex-wrap:wrap; justify-content:center; max-width:92vw; width:max-content; }
-  #topbar { position:absolute; top:max(14px, env(safe-area-inset-top)); left:0; right:0; text-align:center; text-shadow:0 1px 6px rgba(0,0,0,.7); }
-  .timer { font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; }
-  #btnMini, #gMini { position:absolute; left:12px; top:0; width:40px; height:40px; color:#fff; background:rgba(0,0,0,.35); border-radius:50%; display:grid; place-items:center; border:0; padding:0; }
-  #btnMini svg, #gMini svg { width:20px; height:20px; }
-  #gMini { position:static; width:34px; height:34px; }
-  #topbar .mini { display:flex; justify-content:center; gap:8px; margin-top:6px; }
-  #topbar .mini .bar { flex:none; width:56px; height:5px; }
-  #ctrls, #gCtrls { position:absolute; bottom:max(26px, env(safe-area-inset-bottom)); left:0; right:0; display:flex; justify-content:center; gap:8px; z-index:2; padding:0 8px; }
-
-  /* glass bubble control buttons */
-  .cb { position:relative; width:54px; height:54px; flex:none; border-radius:50%; display:grid; place-items:center; color:#fff; cursor:pointer; margin:0; padding:0;
-        background:radial-gradient(circle at 30% 20%, rgba(255,255,255,.38), rgba(255,255,255,.08) 55%), rgba(255,255,255,.1);
-        border:1px solid rgba(255,255,255,.32); box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 8px 22px rgba(0,0,0,.38);
-        -webkit-backdrop-filter:blur(16px) saturate(150%); backdrop-filter:blur(16px) saturate(150%); transition:transform .12s ease, background .2s ease; }
-  .cb svg { width:23px; height:23px; }
-  .cb:active { transform:scale(.92); }
-  .cb.off { background:#fff; color:var(--ink); }
-  .cb.end { background:radial-gradient(circle at 30% 20%, rgba(255,255,255,.45), rgba(255,255,255,0) 50%), linear-gradient(135deg,#ff7d88,#df3449); border-color:rgba(255,255,255,.4); }
-  .badge { position:absolute; top:-3px; right:-3px; min-width:19px; height:19px; padding:0 5px; border-radius:10px; background:#ff5d6c; color:#fff; font:700 11px/19px system-ui; text-align:center; border:2px solid var(--ink); }
-
-  /* ===== group call screen ===== */
-  #gTop { position:absolute; top:max(12px, env(safe-area-inset-top)); left:0; right:0; display:flex; justify-content:center; gap:14px; font-size:15px; font-weight:600; text-shadow:0 1px 6px rgba(0,0,0,.7); z-index:2; font-variant-numeric:tabular-nums; }
-  #gGrid { position:absolute; top:max(48px, calc(env(safe-area-inset-top) + 40px)); bottom:124px; left:8px; right:8px; display:grid; gap:8px; grid-template-columns:1fr; grid-auto-rows:1fr; }
-  #gGrid[data-n="3"], #gGrid[data-n="4"] { grid-template-columns:1fr 1fr; }
-  @media (orientation:landscape) { #gGrid[data-n="2"] { grid-template-columns:1fr 1fr; } }
-  .tile { position:relative; min-height:0; border-radius:22px; overflow:hidden; display:flex; align-items:center; justify-content:center;
-          background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.04)); border:1px solid var(--line); transition:box-shadow .15s; }
-  .tile video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; background:#000; }
-  .tile.hasVid video { display:block; }
-  .tile .av { width:72px; height:72px; border-radius:50%; display:grid; place-items:center; font-size:30px; font-weight:700;
-              background:radial-gradient(circle at 30% 22%, rgba(255,255,255,.55), rgba(255,255,255,0) 42%), linear-gradient(145deg,var(--p1),var(--p2));
-              border:1px solid rgba(255,255,255,.4); box-shadow:inset 0 -8px 16px rgba(0,0,0,.25); }
-  .tile.hasVid .av { display:none; }
-  .tile .nm { position:absolute; left:10px; bottom:8px; font-size:13px; padding:3px 10px; border-radius:12px; background:rgba(0,0,0,.45); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
-  .tile.speaking { box-shadow:inset 0 0 0 3px var(--ok); }
-  .tile.bad .nm::after { content:" · reconnecting…"; opacity:.85; }
-  #greconn { position:fixed; top:max(54px, calc(env(safe-area-inset-top) + 46px)); left:50%; transform:translateX(-50%); z-index:6; padding:6px 16px; border-radius:20px; background:rgba(0,0,0,.72); font-size:13px; color:#fff; }
-  #gSound, #btnSound { margin-top:10px; }
-  #gSound { position:absolute; left:20px; right:20px; bottom:130px; width:auto; z-index:3; }
-
-  /* ===== chat + reactions ===== */
-  #chat { position:fixed; left:0; right:0; bottom:0; margin:0 auto; max-width:520px; height:64vh; z-index:80; display:flex; flex-direction:column;
-          border-radius:28px 28px 0 0; background:linear-gradient(180deg,var(--sheet1),var(--sheet2)); border:1px solid var(--line); border-bottom:0;
-          box-shadow:0 -20px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.3); -webkit-backdrop-filter:blur(30px) saturate(150%); backdrop-filter:blur(30px) saturate(150%);
-          animation:sheet .22s ease-out; }
-  @keyframes sheet { from { transform:translateY(40px); opacity:0; } }
-  #chat header { display:flex; align-items:center; justify-content:space-between; padding:14px 16px 6px 20px; }
-  #chat h2 { font-size:17px; font-weight:700; }
-  #chatList { flex:1; overflow:auto; padding:8px 14px; display:flex; flex-direction:column; gap:8px; }
-  .empty { margin:auto; color:var(--mut); font-size:14px; text-align:center; padding:0 30px; }
-  .msg { max-width:80%; padding:9px 13px; border-radius:18px 18px 18px 6px; font-size:15px; line-height:1.4; word-break:break-word; align-self:flex-start; background:var(--glass2); border:1px solid var(--line); }
-  .msg.me { align-self:flex-end; border-radius:18px 18px 6px 18px; background:linear-gradient(135deg,var(--p1),var(--p2)); border-color:rgba(255,255,255,.3); }
-  .msg small { display:block; font-size:11.5px; color:var(--tint); margin-bottom:2px; }
-  #emojiGrid { display:grid; grid-template-columns:repeat(8,1fr); gap:2px; padding:4px 12px 0; }
-  #emojiGrid button { background:none; border:0; font-size:23px; padding:5px 0; cursor:pointer; border-radius:10px; }
-  #emojiGrid button:active { background:var(--glass2); }
-  #chatForm { display:flex; gap:8px; align-items:center; padding:10px 12px calc(12px + env(safe-area-inset-bottom)); }
-  #chatInput { flex:1; margin:0; padding:12px 16px; border-radius:24px; }
-  .ibtn { width:44px; height:44px; flex:none; border-radius:50%; display:grid; place-items:center; color:#fff; cursor:pointer; border:1px solid var(--line); background:var(--glass2); }
-  .ibtn svg { width:20px; height:20px; }
-  .ibtn.send { background:linear-gradient(135deg,var(--p1),var(--p2)); border-color:rgba(255,255,255,.35); }
-  #reactBar { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(max(26px, env(safe-area-inset-bottom)) + 92px); z-index:70; display:flex; gap:2px; padding:6px 10px; border-radius:32px;
-              background:rgba(255,255,255,.14); border:1px solid var(--line); box-shadow:inset 0 1px 0 rgba(255,255,255,.4), 0 12px 30px rgba(0,0,0,.4);
-              -webkit-backdrop-filter:blur(20px) saturate(150%); backdrop-filter:blur(20px) saturate(150%); animation:sheet .18s ease-out; }
-  #reactBar button { background:none; border:0; font-size:27px; padding:4px 6px; cursor:pointer; border-radius:14px; }
-  #reactBar button:active { background:var(--glass2); }
-  #floats { position:fixed; inset:0; pointer-events:none; z-index:65; overflow:hidden; }
-  .fl { position:absolute; bottom:130px; font-size:42px; text-align:center; animation:rise 2.6s ease-out forwards; }
-  .fl small { display:block; font-size:12px; color:#fff; text-shadow:0 1px 4px #000; }
-  @keyframes rise { 0% { transform:translateY(0) scale(.6); opacity:0; } 10% { opacity:1; transform:translateY(-20px) scale(1); } 100% { transform:translateY(-55vh) scale(1.15); opacity:0; } }
-  @media (prefers-reduced-motion:reduce) {
-    .bg i, .avatar.ring, #chat, #reactBar { animation:none; }
-    .fl { animation:fadeout 2s forwards; } @keyframes fadeout { 0%,70% { opacity:1; } 100% { opacity:0; } }
+  /* phones: the home screens use the whole display, with the call buttons near the thumb */
+  @media (max-width:600px) {
+    body { padding:0 0 26px; }
+    .card { width:100%; height:100%; border:0; border-radius:0; box-shadow:none; background:none; padding:calc(var(--sat) + 24px) 20px 16px; display:flex; flex-direction:column; }
+    .card > * { flex-shrink:0; }
+    .card > .avatar { margin-top:9vh; }
+    .card:has(#vShare:not(.hide)) > .avatar, .card:has(#vCreate:not(.hide)) > .avatar, .card:has(#vHist:not(.hide)) > .avatar { margin-top:0; }
+    #vGuest, #vIncoming { margin-top:auto; }
   }
 
-  /* ===== theme picker, link list, history, reconnect banner ===== */
-  .themes { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin:4px 0 2px; }
-  .sw { width:40px; height:40px; border-radius:50%; border:2px solid rgba(255,255,255,.35); cursor:pointer; padding:0;
-        box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 6px 16px rgba(0,0,0,.35); }
-  .sw[aria-pressed="true"] { border-color:#fff; box-shadow:0 0 0 3px rgba(255,255,255,.35), inset 0 1px 0 rgba(255,255,255,.5); }
+  /* ===== call screens (1-to-1 = #stage, group = #gstage) ===== */
+  #stage, #gstage { position:fixed; inset:0; background:linear-gradient(180deg, var(--stage), var(--ink) 62%); overflow:hidden; }
+  #stage { z-index:50; } #gstage { z-index:55; }
+  #rvid { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; background:#000; }
+  #rvid.fit { object-fit:contain; }
+  #stage.hasRemote #rvid { display:block; }
+  #noVid { position:absolute; inset:0 0 var(--dock); display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  #noVid .avatar { width:136px; height:136px; font-size:60px; margin:0 0 20px; }
+  #stName { font-size:28px; font-weight:700; letter-spacing:-.02em; padding:0 24px; text-align:center; }
+  #stage.hasRemote #noVid { display:none; }
+  #lvid { position:absolute; right:14px; top:calc(var(--sat) + 76px); width:28vw; max-width:170px; aspect-ratio:3/4; object-fit:cover; display:none; background:#000;
+          border-radius:20px; border:2px solid rgba(255,255,255,.85); box-shadow:0 10px 26px rgba(0,0,0,.4); }
+  #stage.hasLocal #lvid { display:block; touch-action:none; cursor:grab; z-index:4; transition:width .18s ease; }
+  #lvid.big { width:62vw; max-width:340px; }
+
+  /* top bar */
+  #topbar, #gTop { position:absolute; top:0; left:0; right:0; z-index:3; display:flex; align-items:center; gap:8px; padding:calc(var(--sat) + 12px) 12px 12px; }
+  #stage.hasRemote #topbar { background:linear-gradient(180deg,rgba(0,0,0,.6),transparent); }
+  .who { flex:1; min-width:0; padding:0 6px; text-align:left; }
+  .who b { display:block; font-size:16px; font-weight:600; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .who div { display:flex; align-items:center; gap:8px; font-size:14px; color:rgba(255,255,255,.82); }
+  .timer, #gTimer { font-variant-numeric:tabular-nums; }
+  #topbar .bar { flex:none; width:34px; height:4px; }
+  .ibtn { width:44px; height:44px; flex:none; border-radius:50%; display:grid; place-items:center; color:#fff; cursor:pointer; border:0; padding:0; background:rgba(0,0,0,.34); }
+  .ibtn svg { width:21px; height:21px; }
+  .ibtn.send { background:var(--p1); }
+
+  /* control dock: one row of labelled buttons */
+  #ctrls, #gCtrls { position:absolute; left:0; right:0; bottom:0; z-index:3; display:flex; justify-content:space-evenly; padding:14px 8px calc(var(--sab) + 14px); border-radius:26px 26px 0 0; background:var(--panel); }
+  .cb { position:relative; flex:1 1 0; min-width:0; max-width:84px; display:flex; flex-direction:column; align-items:center; gap:6px; border:0; padding:0; background:none; color:#fff; cursor:pointer; }
+  .cb svg { width:50px; height:50px; padding:14px; border-radius:18px; background:var(--fill2); transition:transform .12s ease, border-radius .18s ease, background .18s ease; }
+  .cb span { font-size:12px; font-weight:500; line-height:1.2; color:rgba(255,255,255,.86); white-space:nowrap; }
+  .cb:active svg { transform:scale(.92); }
+  .cb.off svg { background:#fff; color:var(--ink); border-radius:50%; }
+  .cb.end svg { background:var(--end); }
+  .badge { position:absolute; top:-5px; left:calc(50% + 10px); min-width:20px; height:20px; padding:0 5px; border-radius:10px; background:var(--end); color:#fff; font-size:11.5px; font-weight:700; line-height:20px; text-align:center; }
+
+  /* tap the picture to hide / show the bars */
+  #topbar, #ctrls { transition:transform .22s ease, opacity .22s ease; }
+  #stage.clean #topbar { transform:translateY(-100%); opacity:0; pointer-events:none; }
+  #stage.clean #ctrls { transform:translateY(100%); opacity:0; pointer-events:none; }
+
+  /* ===== group tiles ===== */
+  #gGrid { position:absolute; top:calc(var(--sat) + 70px); bottom:calc(var(--sab) + var(--dock) + 8px); left:10px; right:10px; display:grid; gap:8px; grid-template-columns:1fr; grid-auto-rows:minmax(0,1fr); }
+  #gGrid[data-n="3"], #gGrid[data-n="4"] { grid-template-columns:1fr 1fr; }
+  #gGrid[data-n="3"]:not(.present) .tile:nth-child(3) { grid-column:1 / -1; }
+  .tile { position:relative; min-width:0; min-height:0; border-radius:24px; overflow:hidden; display:flex; align-items:center; justify-content:center; background:var(--fill); cursor:pointer; }
+  .tile video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; background:#000; }
+  .tile.hasVid video { display:block; }
+  .tile.sharing video { object-fit:contain; }
+  .tile .av { width:76px; height:76px; border-radius:38%; display:grid; place-items:center; font-size:33px; font-weight:700; background:linear-gradient(150deg,var(--p1),var(--p2)); }
+  .tile.hasVid .av { display:none; }
+  .tile .nm { position:absolute; left:10px; bottom:10px; max-width:calc(100% - 20px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:500; padding:4px 11px; border-radius:12px; background:rgba(0,0,0,.6); }
+  .tile.sharing .nm::after { content:" · screen"; }
+  .tile.speaking::after { content:""; position:absolute; inset:0; border-radius:inherit; border:3px solid var(--ok); pointer-events:none; }
+  .tile.bad .nm::after { content:" · reconnecting…"; }
+  @media (orientation:landscape) {
+    #gGrid[data-n="2"] { grid-template-columns:1fr 1fr; }
+    #gGrid[data-n="3"] { grid-template-columns:repeat(3,1fr); }
+    #gGrid[data-n="3"]:not(.present) .tile:nth-child(3) { grid-column:auto; }
+  }
+  /* somebody shares a screen: it takes the big area, faces move to a strip */
+  #gGrid.present { grid-template-columns:repeat(3,1fr) !important; grid-template-rows:minmax(0,1fr) 112px; grid-auto-rows:0; }
+  #gGrid.present .tile.main { grid-column:1 / -1; grid-row:1; }
+  #gGrid.present .tile:not(.main) { grid-row:2; border-radius:18px; }
+  #gGrid.present .tile:not(.main) .av { width:44px; height:44px; font-size:20px; margin-bottom:20px; }
+  #gGrid.present .tile:not(.main) .nm { left:6px; bottom:6px; font-size:11.5px; padding:3px 8px; max-width:calc(100% - 12px); }
+  @media (orientation:landscape) {
+    #gGrid.present { grid-template-columns:minmax(0,1fr) clamp(120px,18vw,240px) !important; grid-template-rows:repeat(3,minmax(0,1fr)); }
+    #gGrid.present .tile.main { grid-column:1; grid-row:1 / -1; }
+    #gGrid.present .tile:not(.main) { grid-column:2; grid-row:auto; }
+  }
+  #gGrid.focusing .tile:not(.focus) { display:none; }
+  #gGrid.focusing { grid-template-columns:1fr !important; grid-template-rows:1fr !important; }
+  #gGrid.focusing .tile.focus { grid-column:1 !important; grid-row:1 !important; }
+  #gSound { position:absolute; left:20px; right:20px; bottom:calc(var(--sab) + var(--dock) + 14px); width:auto; z-index:3; background:#5b4630; }
+
+  /* status pills */
+  #reconn, #greconn, #shareBar { position:fixed; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:10px; white-space:nowrap; font-size:14px; font-weight:500; color:#fff; }
+  #reconn, #greconn { top:calc(var(--sat) + 74px); z-index:6; padding:9px 18px; border-radius:20px; background:rgba(0,0,0,.8); }
+  #btnReconNow { padding:6px 14px; border-radius:14px; border:0; background:var(--fill2); color:#fff; font-size:13.5px; font-weight:600; cursor:pointer; }
+  #shareBar { bottom:calc(var(--sab) + var(--dock) + 14px); z-index:60; padding:7px 7px 7px 18px; border-radius:20px; background:var(--call); box-shadow:0 10px 26px rgba(0,0,0,.35); }
+  #shareBar button { min-height:38px; padding:0 16px; border:0; border-radius:14px; background:#fff; color:#0c5b3b; font-size:14px; font-weight:700; cursor:pointer; }
+
+  /* ===== chat ===== */
+  #chat { position:fixed; left:0; right:0; bottom:0; margin:0 auto; max-width:560px; height:66vh; z-index:80; display:flex; flex-direction:column; border-radius:28px 28px 0 0; background:var(--panel); box-shadow:0 -16px 50px rgba(0,0,0,.45); animation:sheet .2s ease-out; }
+  @keyframes sheet { from { transform:translateY(40px); opacity:0; } }
+  #chat header { display:flex; align-items:center; justify-content:space-between; padding:14px 14px 8px 20px; }
+  #chat h2 { font-size:19px; font-weight:700; letter-spacing:-.01em; }
+  #chat .ibtn:not(.send) { background:var(--fill2); }
+  #chatList { flex:1; overflow:auto; padding:8px 14px; display:flex; flex-direction:column; gap:8px; }
+  .empty { margin:auto; color:var(--mut); font-size:14.5px; text-align:center; padding:0 30px; }
+  .msg { max-width:80%; padding:10px 14px; border-radius:20px 20px 20px 6px; font-size:15.5px; line-height:1.4; word-break:break-word; align-self:flex-start; background:var(--fill2); }
+  .msg.me { align-self:flex-end; border-radius:20px 20px 6px 20px; background:var(--p2); }
+  .msg small { display:block; font-size:12px; font-weight:600; color:var(--tint); margin-bottom:2px; }
+  #emojiGrid { display:grid; grid-template-columns:repeat(8,1fr); gap:2px; padding:4px 12px 0; max-height:176px; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+  #emojiGrid button { background:none; border:0; font-size:23px; padding:5px 0; cursor:pointer; border-radius:10px; }
+  #emojiGrid button:active, #reactBar button:active { background:var(--fill2); }
+  #chatForm { display:flex; gap:8px; align-items:center; padding:10px 12px calc(12px + var(--sab)); }
+  #chatInput { flex:1; min-width:0; margin:0; padding:12px 16px; border-radius:22px; }
+
+  /* ===== reactions ===== */
+  #reactBar { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(var(--sab) + var(--dock) + 12px); z-index:70; display:grid; grid-template-columns:repeat(8,1fr); gap:2px; width:min(94vw,420px); padding:10px; border-radius:26px; background:var(--panel); box-shadow:0 12px 34px rgba(0,0,0,.45); }
+  #reactBar button { background:none; border:0; font-size:26px; padding:6px 0; cursor:pointer; border-radius:14px; }
+  #floats { position:fixed; inset:0; pointer-events:none; z-index:65; overflow:hidden; }
+  .fl { position:absolute; bottom:130px; font-size:46px; text-align:center; animation:rise 2.6s ease-out forwards; }
+  .fl small { display:block; font-size:12px; color:#fff; text-shadow:0 1px 4px #000; }
+  @keyframes rise { 0% { transform:translateY(0) scale(.6); opacity:0; } 10% { opacity:1; transform:translateY(-20px) scale(1); } 100% { transform:translateY(-55vh) scale(1.15); opacity:0; } }
+
+  /* ===== sound output sheet, toast ===== */
+  #outSheet { position:fixed; left:0; right:0; bottom:0; margin:0 auto; max-width:560px; z-index:90; background:var(--panel); border-radius:28px 28px 0 0; padding:20px 16px calc(var(--sab) + 18px); box-shadow:0 -16px 50px rgba(0,0,0,.45); }
+  #outSheet h3 { margin:0 4px 12px; font-size:19px; font-weight:700; }
+  #outSheet button.opt { display:block; width:100%; text-align:left; padding:15px 16px; margin:0 0 6px; border-radius:16px; border:0; background:var(--fill); color:#fff; font-size:16px; cursor:pointer; }
+  #outSheet button.opt.sel { background:var(--p2); }
+  #outSheet p { margin:8px 4px 12px; font-size:13px; color:var(--mut); line-height:1.45; }
+  #toast { position:fixed; left:50%; top:calc(var(--sat) + 16px); transform:translateX(-50%); z-index:200; width:max-content; max-width:88vw; padding:12px 18px; border-radius:18px; background:rgba(0,0,0,.88); font-size:14.5px; line-height:1.4; text-align:center; }
+
+  /* ===== theme picker, link list, history ===== */
+  .themes { display:flex; gap:12px; flex-wrap:wrap; margin:4px 4px 2px; }
+  .sw { width:40px; height:40px; border-radius:38%; border:0; cursor:pointer; padding:0; }
+  .sw[aria-pressed="true"] { box-shadow:0 0 0 3px var(--panel), 0 0 0 5px #fff; }
   .sw.custom { position:relative; overflow:hidden; background:conic-gradient(#ff5d6c,#ffc48a,#9be15d,#2cc4b0,#1a73e8,#7c4dff,#ff5d6c); }
   .sw.custom input { position:absolute; inset:-8px; width:60px; height:60px; opacity:0; cursor:pointer; }
-  .sw:focus-visible, .sw.custom:focus-within { outline:2px solid var(--sun); outline-offset:3px; }
-  .thn { text-align:center; margin-top:6px; }
-  #linkList { margin:10px 0 6px; }
-  .lk { text-align:left; padding:12px; margin-bottom:10px; border-radius:20px; background:rgba(0,0,0,.22); border:1px solid var(--line); }
-  .lk.dead { opacity:.72; }
+  .sw.custom:focus-within { outline:2px solid var(--sun); outline-offset:3px; }
+  .thn { margin:8px 4px 0; }
+  .lk { text-align:left; padding:16px; margin-bottom:10px; border-radius:22px; background:var(--fill); }
+  .lk.dead > :not(:last-child) { opacity:.7; }
   .lkTop { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-  .lkTop b { font-size:15.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .chip { flex:none; font-size:12px; font-weight:600; padding:3px 10px; border-radius:12px; background:var(--glass2); }
-  .chip.active { background:rgba(47,212,154,.2); color:#8cf0cc; }
-  .chip.used, .chip.expired, .chip.disabled { background:rgba(255,255,255,.12); color:var(--mut); }
-  .lkMeta { font-size:12.5px; color:var(--mut); margin:4px 0 2px; }
-  .row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
-  .btn.sm { margin-top:6px; padding:11px 6px; font-size:13.5px; border-radius:14px; gap:6px; }
-  .btn.sm svg { width:16px; height:16px; }
-  #histList { max-height:46vh; overflow:auto; margin-bottom:6px; }
-  .hi { display:flex; justify-content:space-between; gap:10px; text-align:left; padding:10px 4px; border-bottom:1px solid var(--line); }
-  .hi b { display:block; font-size:15px; }
-  .hi small { display:block; color:var(--mut); font-size:12px; }
-  .hi .hr { text-align:right; font-size:12.5px; color:var(--mut); flex:none; }
-  .hi .hr em { font-style:normal; font-weight:600; color:var(--txt); }
+  .lkTop b { font-size:17px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .chip { flex:none; font-size:12.5px; font-weight:600; padding:4px 11px; border-radius:12px; background:var(--fill2); color:var(--mut); }
+  .chip.active { background:rgba(47,212,154,.18); color:#8cf0cc; }
+  .lkMeta { font-size:13.5px; line-height:1.45; color:var(--mut); margin:4px 0 6px; }
+  .row3 { display:grid; grid-template-columns:1fr 1.25fr 1fr; gap:8px; }
+  .btn.sm { min-height:46px; margin-top:6px; padding:10px 4px; font-size:14px; border-radius:15px; gap:7px; }
+  .btn.sm svg { width:17px; height:17px; }
+  .btn.sm.end { background:rgba(255,107,120,.16); color:#ffb3ba; }
+  #histList { max-height:56vh; overflow:auto; margin-bottom:6px; }
+  .hi { display:flex; justify-content:space-between; gap:10px; text-align:left; padding:13px 4px; border-bottom:1px solid var(--line); }
+  .hi b { display:block; font-size:16px; font-weight:600; }
+  .hi small { display:block; color:var(--mut); font-size:13px; margin-top:2px; }
+  .hi .hr { text-align:right; font-size:13px; color:var(--mut); flex:none; }
+  .hi .hr em { font-style:normal; font-weight:600; font-size:14px; color:var(--txt); }
   .hi .hr em.miss { color:var(--bad); }
-  #toast { position:fixed; left:50%; top:max(16px, env(safe-area-inset-top)); transform:translateX(-50%); z-index:200; max-width:88vw; padding:10px 18px; border-radius:18px; background:rgba(0,0,0,.82); border:1px solid var(--line); font-size:14px; line-height:1.4; text-align:center; }
-  #btnReconNow { margin-left:8px; padding:4px 12px; border-radius:14px; border:1px solid var(--line); background:rgba(255,255,255,.18); color:#fff; font:inherit; font-size:13px; cursor:pointer; }
-  #reconn { position:absolute; top:max(70px, calc(env(safe-area-inset-top) + 62px)); left:50%; transform:translateX(-50%); z-index:3; padding:6px 16px; border-radius:20px;
-            background:rgba(0,0,0,.55); border:1px solid var(--line); font-size:13.5px; white-space:nowrap; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
 
-  /* ===== lighter rendering during calls (live blur over moving video and animated blurred blobs are what heat phones) ===== */
-  body:has(#stage:not(.hide)) .bg, body:has(#gstage:not(.hide)) .bg,
-  body:has(#stage:not(.hide)) .card, body:has(#gstage:not(.hide)) .card { display:none !important; }
-  .cb { -webkit-backdrop-filter:none; backdrop-filter:none;
-        background:radial-gradient(circle at 30% 20%, rgba(255,255,255,.30), rgba(255,255,255,.06) 55%), rgba(22,28,42,.58); }
-  .tile .nm { -webkit-backdrop-filter:none; backdrop-filter:none; background:rgba(0,0,0,.55); }
-  #chat { -webkit-backdrop-filter:none; backdrop-filter:none; }
-  #reactBar { -webkit-backdrop-filter:none; backdrop-filter:none; background:rgba(24,30,44,.82); }
-  #reconn { -webkit-backdrop-filter:none; backdrop-filter:none; background:rgba(0,0,0,.7); }
-  /* ===== spatial depth: floating glass panels that tilt a little, buttons that lift off the screen ===== */
-  .card { transform:perspective(1100px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)); transition:transform .18s ease-out;
-          box-shadow:0 40px 90px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.4); }
-  .avatar { box-shadow:inset 0 -12px 26px rgba(0,0,0,.28), inset 0 6px 14px rgba(255,255,255,.32), 0 26px 44px rgba(0,0,0,.4); }
-  .btn { box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 10px 22px rgba(0,0,0,.28); }
-  #ctrls, #gCtrls { left:50%; right:auto; transform:translateX(-50%); width:max-content; max-width:calc(100vw - 16px); padding:10px 12px; border-radius:40px;
-                    background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.26); box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 18px 40px rgba(0,0,0,.45); }
-  .cb { box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 14px 26px rgba(0,0,0,.42); }
-  .tile { box-shadow:0 14px 30px rgba(0,0,0,.35); }
-  .tile.speaking { box-shadow:inset 0 0 0 3px var(--ok), 0 0 26px rgba(var(--glow),.45); }
-  @media (prefers-reduced-motion:reduce) { .card { transform:none !important; transition:none; } }
-  @media (max-width:360px) { .cb { width:50px; height:50px; } #ctrls, #gCtrls { gap:6px; } }
+  /* ===== computers: framed picture, floating dock, chat beside the call ===== */
+  @media (min-width:900px) {
+    #ctrls, #gCtrls { left:50%; right:auto; bottom:14px; transform:translateX(-50%); width:max-content; padding:10px 14px 9px; border-radius:26px; }
+    #stage.clean #ctrls { transform:translate(-50%,130%); }
+    .cb { width:82px; flex:none; }
+    #rvid { inset:70px 14px calc(var(--dock) + 14px); width:calc(100% - 28px); height:calc(100% - 84px - var(--dock)); border-radius:26px; }
+    #stage.clean #rvid { inset:0; width:100%; height:100%; border-radius:0; }
+    #stage.hasRemote #topbar { background:none; }
+    #lvid { right:30px; top:86px; width:220px; max-width:none; aspect-ratio:16/10; }
+    #lvid.big { width:420px; max-width:none; }
+    #gGrid { left:14px; right:14px; bottom:calc(var(--dock) + 14px); }
+    #shareBar, #reactBar, #gSound { bottom:calc(var(--dock) + 24px); }
+    #gSound { left:50%; right:auto; width:320px; margin-left:-160px; }
+    #chat { left:auto; right:14px; top:14px; bottom:14px; margin:0; width:360px; height:auto; border-radius:26px; box-shadow:none; background:color-mix(in srgb, var(--ink) 92%, #fff); animation:none; }
+    #chatForm { padding-bottom:14px; }
+    body.chatting #stage, body.chatting #gstage { right:374px; background:var(--ink); }
+    body.chatting:has(.card) { background:var(--ink); }
+    body.chatting #shareBar { left:calc(50% - 187px); }
+  }
+  @media (max-height:480px) and (max-width:899px) { :root { --dock:76px; } .cb span { display:none; } #ctrls, #gCtrls { padding-top:12px; } #noVid .avatar { width:84px; height:84px; font-size:38px; margin-bottom:12px; } #lvid { width:16vw; } }
+
+  /* floating mini window (Android app) */
+  body.pip #ctrls, body.pip #gCtrls, body.pip #topbar, body.pip #gTop, body.pip #appVer, body.pip #lvid, body.pip #reconn, body.pip #greconn, body.pip #shareBar, body.pip #chat { display:none !important; }
+  body.pip #gGrid { inset:4px; }
+  body.pip #noVid { bottom:0; }
+  /* nothing behind the call is drawn while it is on (keeps phones cool) */
+  body:has(#stage:not(.hide)) .bg, body:has(#gstage:not(.hide)) .bg, body:has(#stage:not(.hide)) .card, body:has(#gstage:not(.hide)) .card { display:none !important; }
+  @media (prefers-reduced-motion:reduce) {
+    *, *::before, *::after { transition:none !important; }
+    .avatar.ring, #chat { animation:none; }
+    .fl { animation:fadeout 2s forwards; } @keyframes fadeout { 0%,70% { opacity:1; } 100% { opacity:0; } }
+  }
 </style>
 <script>
 /* ===== themes: colours are CSS variables. The chosen theme travels inside the call link (&th=...), so callers see the same colours. ===== */
@@ -292,6 +342,7 @@ function customTheme(key){          // "x" + 6 hex digits: a theme made from any
            sheet1:"hsla("+Math.round(h)+",45%,22%,.88)", sheet2:"hsla("+Math.round(h)+",55%,8%,.95)", cardfb:"hsla("+Math.round(h)+",50%,13%,.92)", hex:"#"+key.substr(1) };
 }
 function getTheme(k){ return THEMES[k] ? THEMES[k] : (/^x[0-9a-f]{6}$/.test(k||"") ? customTheme(k) : THEMES.spatial); }
+function isCustom(k){ return /^x[0-9a-f]{6}$/.test(k || ""); }      // not "7 letters long": spatial, emerald and classic are too
 function themeKey(k){ return THEMES[k] || /^x[0-9a-f]{6}$/.test(k||"") ? k : "spatial"; }
 function applyTheme(k){
   curTheme = themeKey(k); var t = getTheme(curTheme);
@@ -308,7 +359,7 @@ function applyTheme(k){
 </script>
 </head>
 <body>
-<div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="bg" aria-hidden="true"></div>
 
 <main class="card" id="card">
   <div id="av" class="avatar"><span>S</span></div>
@@ -329,6 +380,14 @@ function applyTheme(k){
     <label class="chk"><input type="checkbox" id="lgKeep" checked><span>Keep me signed in on this phone</span></label>
     <button class="btn primary" id="btnLogin" type="submit" data-i="lock">Sign in</button>
     <div class="note" id="lgMsg" role="status"></div>
+    <button class="btn ghost" id="btnNotOwner" type="button" data-i="back">Not Shebi? Use your own name</button>
+  </form>
+  <form id="vMine" class="hide" autocomplete="on">
+    <input class="txt" id="meName" placeholder="Your name" maxlength="20" autocomplete="name">
+    <button class="btn primary" id="btnMine" type="submit" data-i="phone">Start</button>
+    <div class="note">People who call you will see this name. You can change it later. Free, no account: your links, calls and history stay on this phone.</div>
+    <div class="note" id="meMsg" role="status"></div>
+    <button class="btn ghost" id="btnOwner" type="button" data-i="lock">Shebi? Sign in here</button>
   </form>
   <form id="vSetup" class="hide" autocomplete="off">
     <input class="txt" id="suUser" placeholder="Choose a username" autocapitalize="none" spellcheck="false">
@@ -376,24 +435,27 @@ function applyTheme(k){
 
   <!-- HOST: my links -->
   <div id="vShare" class="hide">
+    <div class="note hide" id="meRow" style="margin:0 0 10px">Your name: <b id="meNow"></b> · <a href="#" id="btnEditName" style="color:inherit">Change</a></div>
     <button class="btn tint hide" id="btnAlerts" data-i="bell">Turn on ring sound and alerts</button>
     <div id="linkList"></div>
     <div class="row2 sp">
       <button class="btn primary" id="btnNew" data-i="plus">New link</button>
       <button class="btn" id="btnHist" data-i="history">Call history</button>
     </div>
-    <div class="fld" style="margin-top:16px"><span>Theme colour</span>
+    <details class="fold"><summary>Settings</summary><div>
+    <div class="fld"><span>Theme colour</span>
       <div class="themes" id="thShare" role="group" aria-label="Theme colour"></div><div class="note thn"></div>
     </div>
     <label class="fld" style="margin-top:14px"><span>Ring sound (when someone calls you)</span>
       <select id="selRing" aria-label="Ring sound"></select>
     </label>
     <label class="chk" style="margin-top:6px"><input type="checkbox" id="chkTurn"><span>Relay server (TURN) for mobile data calls</span></label>
-    <div class="note" id="turnNote"></div>
-    <a class="btn tint hide" id="btnApp" data-i="phone" href="https://github.com/shabeer-pk/Talk-with-shabee/releases/latest/download/TalkWithShebi.apk" style="margin-top:12px;text-decoration:none">Download Android app</a>
-    <div class="note hide" id="appNote">Rings like a real phone call even when closed. After download, open the file and tap Install (allow "Install unknown apps" if asked).</div>
+    <div class="note" id="turnNote" style="margin-top:0"></div>
     <div class="note">Links you already sent keep their old colour. Copy a link again to share the new colour.</div>
     <div class="note">To get alerts while this page is closed, install the ntfy app and subscribe to<br><b id="topicBox"></b></div>
+    </div></details>
+    <a class="btn tint hide" id="btnApp" data-i="phone" href="https://github.com/shabeer-pk/Talk-with-shabee/releases/latest/download/TalkWithShebi.apk" style="margin-top:12px;text-decoration:none">Download Android app</a>
+    <div class="note hide" id="appNote">Rings like a real phone call even when closed. After download, open the file and tap Install (allow "Install unknown apps" if asked).</div>
   </div>
 
   <!-- HOST: call history (kept only on this phone) -->
@@ -412,6 +474,7 @@ function applyTheme(k){
     <input class="txt hide" id="gPin" placeholder="PIN (ask the person who sent the link)" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off">
     <div class="note" id="permNote" style="margin:0 0 12px">When you tap the green button, your phone asks to use the <b style="user-select:none">microphone and camera</b>. Tap <b style="user-select:none">Allow</b> (once is enough).<br>ഫോൺ മൈക്കും ക്യാമറയും ചോദിക്കും. <b style="user-select:none">Allow</b> അമർത്തുക, ഒരു തവണ മതി.</div>
     <div class="note hide" id="inAppNote" style="margin:0 0 12px;color:#ffb74d">This page is open inside another app, which may block the microphone. Tap ⋮ and choose <b style="user-select:none">Open in Chrome</b> (or Safari).<br>മറ്റൊരു ആപ്പിനുള്ളിലാണ് തുറന്നത്. ⋮ അമർത്തി <b style="user-select:none">Open in Chrome</b> തിരഞ്ഞെടുക്കുക.</div>
+    <div id="autoBox" class="hide" role="status"><span id="autoTxt"></span><button type="button" id="btnAutoStop">Wait</button></div>
     <button class="btn call" id="btnCall" data-i="phone">Call Shebi</button>
     <button class="btn end hide" id="btnCancel" data-i="hangup">Cancel call</button>
     <button class="btn ghost hide" id="btnMsgToggle" data-i="chat">Leave a message instead</button>
@@ -440,17 +503,22 @@ function applyTheme(k){
 <audio id="ringAudio" loop playsinline></audio>
 
 <div id="gstage" class="hide">
-  <div id="gTop"><button class="ibtn" id="gMini" aria-label="Minimize call" data-i="pip"></button><button class="ibtn" id="gOut" aria-label="Sound output" data-i="volume"></button><span id="gTimer">00:00</span><span id="gCount"></span></div>
+  <div id="gTop">
+    <button class="ibtn" id="gMini" aria-label="Minimize call" data-i="pip"></button>
+    <div class="who"><b>Group call</b><div><span id="gTimer">00:00</span><span id="gCount"></span></div></div>
+    <button class="ibtn hide" id="gFlip" aria-label="Switch camera" data-i="flip"></button>
+    <button class="ibtn" id="gOut" aria-label="Sound output" data-i="volume"></button>
+  </div>
   <div id="gGrid" data-n="0"></div>
   <div id="greconn" class="hide" role="status">Connection lost. Reconnecting…</div>
   <button class="btn tint hide" id="gSound" data-i="volume">Tap to enable sound</button>
   <div id="gCtrls">
-    <button class="cb" id="gMute" aria-label="Mute microphone" data-i="mic"></button>
-    <button class="cb" id="gCam" aria-label="Camera" data-i="videooff"></button>
-    <button class="cb hide" id="gFlip" aria-label="Switch camera" data-i="flip"></button>
-    <button class="cb" id="gReact" aria-label="Reactions" data-i="smile"></button>
-    <button class="cb" id="gChat" aria-label="Chat" data-i="chat"></button>
-    <button class="cb end" id="gEnd" aria-label="Leave call" data-i="hangup"></button>
+    <button class="cb" id="gMute" aria-label="Mute microphone" data-i="mic">Mute</button>
+    <button class="cb" id="gCam" aria-label="Camera" data-i="videooff">Video</button>
+    <button class="cb hide" id="gShare" aria-label="Share screen" data-i="screen">Share</button>
+    <button class="cb" id="gReact" aria-label="Reactions" data-i="smile">React</button>
+    <button class="cb" id="gChat" aria-label="Chat" data-i="chat">Chat</button>
+    <button class="cb end" id="gEnd" aria-label="Leave call" data-i="hangup">Leave</button>
   </div>
   <div id="gAudio"></div>
 </div>
@@ -462,21 +530,21 @@ function applyTheme(k){
   <div id="reconn" class="hide" role="status"><span id="reconnTxt">Reconnecting…</span> <button id="btnReconNow" type="button" class="hide">Reconnect now</button></div>
   <div id="topbar">
     <button class="ibtn" id="btnMini" aria-label="Minimize call" data-i="pip"></button>
+    <div class="who"><b id="tbName"></b><div><span class="timer" id="timer">00:00</span><span class="bar"><i id="mLocal2"></i></span><span class="bar"><i id="mRemote2"></i></span></div></div>
+    <button class="ibtn hide" id="btnFlip" aria-label="Switch camera" data-i="flip"></button>
     <button class="ibtn" id="btnOut" aria-label="Sound output" data-i="volume"></button>
-    <div class="timer" id="timer">00:00</div>
-    <div class="mini"><div class="bar"><i id="mLocal2"></i></div><div class="bar"><i id="mRemote2"></i></div></div>
   </div>
   <div id="ctrls">
-    <button class="cb" id="btnMute" aria-label="Mute microphone" data-i="mic"></button>
-    <button class="cb" id="btnCam" aria-label="Camera" data-i="videooff"></button>
-    <button class="cb hide" id="btnFlip" aria-label="Switch camera" data-i="flip"></button>
-    <button class="cb hide" id="btnShare" aria-label="Share screen" data-i="screen"></button>
-    <button class="cb" id="btnReact" aria-label="Reactions" data-i="smile"></button>
-    <button class="cb" id="btnChat" aria-label="Chat" data-i="chat"></button>
-    <button class="cb end" id="btnEnd" aria-label="End call" data-i="hangup"></button>
+    <button class="cb" id="btnMute" aria-label="Mute microphone" data-i="mic">Mute</button>
+    <button class="cb" id="btnCam" aria-label="Camera" data-i="videooff">Video</button>
+    <button class="cb hide" id="btnShare" aria-label="Share screen" data-i="screen">Share</button>
+    <button class="cb" id="btnReact" aria-label="Reactions" data-i="smile">React</button>
+    <button class="cb" id="btnChat" aria-label="Chat" data-i="chat">Chat</button>
+    <button class="cb end" id="btnEnd" aria-label="End call" data-i="hangup">End</button>
   </div>
 </div>
 
+<div id="shareBar" class="hide" role="status">You are sharing your screen <button type="button" id="shareStop">Stop</button></div>
 <!-- chat sheet, reactions -->
 <div id="toast" class="hide" role="status"></div>
 <div id="outSheet" class="hide" role="dialog" aria-label="Sound output"><h3>Sound output</h3><div id="outList"></div><p id="outHint"></p><button class="opt" id="outClose" type="button">Close</button></div>
@@ -496,7 +564,17 @@ function applyTheme(k){
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 /* ================= CONFIG ================= */
-const HOST_NAME = "Shebi";
+const OWNER_NAME = "Shebi";       // the admin (password) account
+// Whose app is this? A guest page takes the name from the link (&h=); anyone else who set up their own copy has it saved.
+let HOST_NAME = (() => {
+  try{
+    const q = new URLSearchParams(location.search);
+    if(q.get("r")) return (q.get("h") || "").trim().slice(0, 20) || OWNER_NAME;
+    return (localStorage.getItem("tws_me") || "").trim().slice(0, 20) || OWNER_NAME;
+  }catch(e){ return OWNER_NAME; }
+})();
+function paintAv(n){ try{ document.querySelector("#av span").textContent = ((n || HOST_NAME || "?").trim().charAt(0) || "?").toUpperCase(); }catch(e){} }
+function ownName(){ try{ return (localStorage.getItem("tws_me") || "").trim(); }catch(e){ return ""; } }
 const ADMIN_PIN = "";            // set e.g. "4821" to require a PIN before creating links ("" = off)
 // FREE TURN relay (Open Relay by Metered: free account, 20 GB/month).
 // Sign up at https://www.metered.ca/tools/openrelay/ , then paste your credentials URL here, e.g.
@@ -610,7 +688,7 @@ const ICONS = {
   pip: svg('<rect width="20" height="14" x="2" y="4" rx="2"/><rect width="8" height="6" x="12" y="12" rx="1" fill="currentColor"/>'),
   download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>')
 };
-function setIc(el, name){ el.innerHTML = ICONS[name]; }
+function setIc(el, name){ const sp = el.querySelector("span"); el.innerHTML = ICONS[name]; if(sp) el.appendChild(sp); }
 function setLabel(el, text){ const sp = el.querySelector("span"); if(sp) sp.textContent = text; else el.textContent = text; }
 document.querySelectorAll("[data-i]").forEach(el => {
   const t = el.textContent.trim();
@@ -618,7 +696,7 @@ document.querySelectorAll("[data-i]").forEach(el => {
 });
 ["btnChat","gChat"].forEach(id => { const b = document.createElement("b"); b.className = "badge hide"; $(id).appendChild(b); });
 
-const views = ["vLogin","vSetup","vCreate","vShare","vHist","vGuest","vIncoming"];
+const views = ["vMine","vLogin","vSetup","vCreate","vShare","vHist","vGuest","vIncoming"];
 function show(v){ views.forEach(x => $(x).classList.toggle("hide", x !== v)); }
 function setSub(t){ $("sub").textContent = t; }
 let toastT = null;
@@ -727,7 +805,7 @@ function vSender(){
     return t ? t.sender : null;
   }catch(e){ return null; }
 }
-let uniCam = false, remoteCam = false, sharing = false, dsStream = null;
+let uniCam = false, remoteCam = false, remoteShare = false, sharing = false, dsStream = null;
 function vTrackNow(){ return sharing && dsStream ? dsStream.getVideoTracks()[0] : (camStream ? camStream.getVideoTracks()[0] : null); }
 function applyRemoteCam(){
   const st = $("remote").srcObject, rv = $("rvid");
@@ -737,6 +815,14 @@ function applyRemoteCam(){
     rv.play().catch(()=>{}); stage.classList.add("hasRemote");
   }else if(!remoteCam && !vIn){ rv.srcObject = null; stage.classList.remove("hasRemote"); }
 }
+
+// a shared screen is always shown whole; so is a tall phone picture on a wide display (cropping it would cut off the face)
+function fitRemote(){
+  const v = $("rvid"), w = v.videoWidth, h = v.videoHeight;
+  v.classList.toggle("fit", remoteShare || (w > 0 && innerWidth > innerHeight && h > w));
+  $("tbName").textContent = $("stName").textContent + (remoteShare ? " · shared screen" : "");
+}
+$("rvid").addEventListener("resize", fitRemote); addEventListener("resize", fitRemote);
 
 function randId(){
   const a = new Uint8Array(12); crypto.getRandomValues(a);
@@ -858,11 +944,11 @@ function bindCall(c, onEnd){
     $("remote").play().catch(() => { $("btnSound").classList.remove("hide"); });
     ring(false); stopRingtone();
     setSub("Connected"); show("none"); $("stage").classList.remove("hide");
-    $("stName").textContent = room ? HOST_NAME : (callerName || "Caller");
+    $("stName").textContent = room ? HOST_NAME : (callerName || "Caller"); $("noVid").querySelector(".avatar span").textContent = gInitial($("stName").textContent); remoteShare = false; stage.classList.remove("clean"); fitRemote();
     startTimer(); keepAwake(); armGuard(); setMedia();
     applyRemoteCam();
     if(room && !isGroup) openGuestChat();
-    setIc($("btnMute"), "mic"); $("btnMute").classList.remove("off");
+    setIc($("btnMute"), "mic"); setLabel($("btnMute"), "Mute"); $("btnMute").classList.remove("off");
   });
   attachEnd(c, onEnd);
 }
@@ -934,7 +1020,7 @@ function cleanupCall(onEnd, msg){
   $("remote").srcObject = null;
   if(wakeLock){ try{wakeLock.release();}catch(e){} wakeLock=null; }
   if(sharing){ try{ dsStream.getTracks().forEach(t => t.stop()); }catch(e){} sharing = false; dsStream = null; }
-  try{ $("btnShare").classList.remove("off"); }catch(e){}
+  shareUi(false);
   call = null; remoteCam = false; uniCam = false; leaveMini(); clearMedia();
   onEnd(msg);
 }
@@ -1103,29 +1189,43 @@ try{ navigator.mediaDevices.addEventListener("devicechange", () => { OUT.id = ""
   };
   v.addEventListener("pointerup", up); v.addEventListener("pointercancel", up);
 })();
-/* screen sharing: computers only (phone browsers cannot share the screen) */
-if(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) $("btnShare").classList.remove("hide");
+/* screen sharing: works where the browser offers getDisplayMedia (computers, iOS 27+). Android browsers and WebView have no working version of it. */
+const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !/Android/i.test(navigator.userAgent);
+if(canShare) ["btnShare","gShare"].forEach(id => $(id).classList.remove("hide"));
+async function pickScreen(){
+  try{
+    const st = await navigator.mediaDevices.getDisplayMedia({ video:{ frameRate:{ ideal:15, max:30 } }, audio:false, selfBrowserSurface:"exclude", surfaceSwitching:"include" });
+    try{ st.getVideoTracks()[0].contentHint = "detail"; }catch(e){}
+    return st;
+  }catch(e){ toast(e && e.name === "NotAllowedError" ? "Screen sharing cancelled." : "Could not share the screen (" + (e && e.name) + ")."); return null; }
+}
+function shareUi(on){
+  ["btnShare","gShare"].forEach(id => { $(id).classList.toggle("off", on); setLabel($(id), on ? "Sharing" : "Share"); });
+  $("shareBar").classList.toggle("hide", !on);
+}
+$("shareStop").onclick = () => { G.live ? gStopShare() : stopShare(); };
 async function startShare(){
   if(!call){ return; }
   if(!vSender()){ toast("Screen sharing is not available in this call."); return; }
-  try{ dsStream = await navigator.mediaDevices.getDisplayMedia({ video:{ frameRate:{ ideal:15, max:30 } }, audio:false }); }catch(e){ dsStream = null; toast("Screen sharing cancelled."); return; }
-  const t = dsStream.getVideoTracks()[0]; try{ t.contentHint = "detail"; }catch(e){}
-  const sd = vSender(); if(!sd){ dsStream.getTracks().forEach(x => x.stop()); dsStream = null; return; }
+  const st = await pickScreen(); if(!st) return;
+  dsStream = st; const t = st.getVideoTracks()[0];
+  const sd = vSender(); if(!sd){ /* the call ended while the picker was open */ dsStream.getTracks().forEach(x => x.stop()); dsStream = null; return; }
   await sd.replaceTrack(t).catch(() => {});
   sharing = true; uniCam = true; capVideo(call, 2500000, 15);
   t.onended = stopShare; netSend({ t:"cam", on:true, share:true });
-  $("btnShare").classList.add("off"); toast("You are sharing your screen.", 3000);
+  shareUi(true);
 }
 function stopShare(){
   if(!sharing) return; sharing = false;
   try{ dsStream.getTracks().forEach(t => t.stop()); }catch(e){} dsStream = null;
-  $("btnShare").classList.remove("off");
+  shareUi(false);
   const sd = vSender();
   if(camStream && sd){ sd.replaceTrack(camStream.getVideoTracks()[0]).catch(()=>{}); capVideo(call, 1000000, 20); netSend({ t:"cam", on:true, share:false }); }
   else{ const ph = localStream && localStream.getVideoTracks().find(t => t._ph); if(sd && ph) sd.replaceTrack(ph).catch(()=>{}); uniCam = false; netSend({ t:"cam", on:false }); }
 }
 $("btnShare").onclick = () => { sharing ? stopShare() : startShare(); };
 
+$("rvid").addEventListener("click", () => { $("reactBar").classList.add("hide"); stage.classList.toggle("clean"); });   // tap the picture: hide / show the bars
 $("stage").addEventListener("click", () => { if($("remote").paused){ ensureCtx(); $("remote").play().catch(() => {}); } });
 $("btnSound").onclick = () => { ensureCtx(); $("remote").play().then(() => $("btnSound").classList.add("hide")).catch(()=>{}); };
 
@@ -1150,7 +1250,7 @@ async function getMic(){
 $("btnMute").onclick = () => {
   if(!localStream) return;
   const t = localStream.getAudioTracks()[0]; t.enabled = !t.enabled;
-  setIc($("btnMute"), t.enabled ? "mic" : "micoff"); $("btnMute").classList.toggle("off", !t.enabled);
+  setIc($("btnMute"), t.enabled ? "mic" : "micoff"); setLabel($("btnMute"), t.enabled ? "Mute" : "Unmute"); $("btnMute").classList.toggle("off", !t.enabled);
 };
 $("btnEnd").onclick = () => {
   if(rejoining){ const f = rejoinOnEnd; endRejoin(); cleanupCall(f || (() => {}), "Call ended"); return; }
@@ -1231,7 +1331,7 @@ $("btnFlip").onclick = async () => { facing = facing === "user" ? "environment" 
 
 /* ================= GROUP CALL (mesh, up to 4 people) ================= */
 const GMAX = 4;
-const G = { live:false, local:null, cam:null, facing:"user", peers:new Map(), members:[], hostDc:null, timers:[], timerInt:null, myName:"You", isHost:false, selfTile:null, rejoining:false, room:"", hostSeen:0, resumeAt:0, hb:null, wd:null, rejoinT:null, rejoinStart:0 };
+const G = { live:false, local:null, cam:null, share:null, facing:"user", peers:new Map(), members:[], hostDc:null, timers:[], timerInt:null, myName:"You", isHost:false, selfTile:null, rejoining:false, room:"", hostSeen:0, resumeAt:0, hb:null, wd:null, rejoinT:null, rejoinStart:0 };
 const DID = (() => { try{ let d = localStorage.getItem("tws_did"); if(!d){ d = randId().slice(4); localStorage.setItem("tws_did", d); } return d; }catch(e){ return ""; } })();
 
 function gInitial(n){ return ((n || "?").trim().charAt(0) || "?").toUpperCase(); }
@@ -1240,7 +1340,7 @@ function gMakeTile(name){
   const t = document.createElement("div"); t.className = "tile";
   t.innerHTML = '<video autoplay playsinline muted></video><div class="av"></div><div class="nm"></div>';
   t.querySelector(".nm").textContent = name; t.querySelector(".av").textContent = gInitial(name);
-  t.onclick = () => { const on = !t.classList.contains("focus"); $("gGrid").querySelectorAll(".tile.focus").forEach(x => x.classList.remove("focus")); t.classList.toggle("focus", on); $("gGrid").classList.toggle("focusing", on); };
+  t.onclick = () => { if(G.peers.size === 0) return; const on = !t.classList.contains("focus"); $("gGrid").querySelectorAll(".tile.focus").forEach(x => x.classList.remove("focus")); t.classList.toggle("focus", on); $("gGrid").classList.toggle("focusing", on); };
   $("gGrid").appendChild(t); gLayout(); return t;
 }
 function gEnsure(id, name){
@@ -1277,16 +1377,50 @@ function gRemove(id){
   if(e.tile && e.tile.classList.contains("focus")) $("gGrid").classList.remove("focusing");
   G.peers.delete(id);
   [e.call, e.vin, e.vout].forEach(c => { if(c){ c._ignore = true; try{ c.close(); }catch(x){} } });
-  if(e.tile) e.tile.remove();
+  if(e.tile){ e.tile.remove(); gPresent(e); }
   if(e.audio) e.audio.remove();
   gLayout();
 }
 function gSendVideo(e){
-  if(!G.cam || !peer) return;
+  const src = G.share || G.cam;                      // a shared screen replaces the camera until sharing stops
+  if(!src || !peer) return;
   if(e.vout){ try{ e.vout.close(); }catch(x){} }
-  e.vout = peer.call(e.id, G.cam, { metadata:{ kind:"gvideo", name:G.myName }, sdpTransform: preferH264 });
-  capVideo(e.vout, 550000, 20);
+  e.vout = peer.call(e.id, src, { metadata:{ kind:"gvideo", name:G.myName, share:!!G.share }, sdpTransform: preferH264 });
+  if(G.share) capVideo(e.vout, 1500000, 15); else capVideo(e.vout, 550000, 20);
 }
+function gPushVideo(){      // our picture changed (camera / screen / nothing): tell everybody
+  if(G.share || G.cam){ G.peers.forEach(gSendVideo); return; }
+  G.peers.forEach(e => { if(e.vout){ try{ e.vout.close(); }catch(x){} e.vout = null; } });
+  if(peer) netSend({ t:"gv", id:peer.id });          // without this the last frame stays on their screens for some seconds
+}
+function gVidOff(e){ e.vin = null; e.tile.querySelector("video").srcObject = null; e.tile.classList.remove("hasVid", "sharing"); gPresent(e); }
+function gPresent(e, on){   // the newest shared screen gets the big area
+  const grid = $("gGrid"), was = grid.querySelector(".tile.main");
+  const main = on ? e.tile : (was && was.classList.contains("sharing") ? was : grid.querySelector(".tile.sharing"));
+  if(was && was !== main) was.classList.remove("main");
+  if(main) main.classList.add("main");
+  if(on){ grid.classList.remove("focusing"); grid.querySelectorAll(".tile.focus").forEach(x => x.classList.remove("focus")); }
+  grid.classList.toggle("present", !!main);
+}
+function gSelfView(){       // own tile: camera, or a small view of the shared screen
+  const v = G.selfTile && G.selfTile.querySelector("video"); if(!v) return;
+  const src = G.share || G.cam;
+  v.srcObject = src; v.style.transform = !G.share && G.facing === "user" ? "scaleX(-1)" : "none"; v.style.objectFit = G.share ? "contain" : "";
+  G.selfTile.classList.toggle("hasVid", !!src); if(src) v.play().catch(()=>{});
+}
+async function gStartShare(){
+  if(!G.live) return;
+  const st = await pickScreen(); if(!st) return;
+  if(!G.live){ st.getTracks().forEach(t => t.stop()); return; }     // the call ended while the picker was open
+  G.share = st; st.getVideoTracks()[0].onended = gStopShare;
+  gSelfView(); gPushVideo(); shareUi(true);
+}
+function gStopShare(){
+  if(!G.share) return;
+  G.share.getTracks().forEach(t => t.stop()); G.share = null;
+  shareUi(false); gSelfView(); gPushVideo();
+}
+$("gShare").onclick = () => { G.share ? gStopShare() : gStartShare(); };
 function gHandleCall(c){
   const kind = c.metadata && c.metadata.kind;
   if(!G.live || !G.local){ try{ c.close(); }catch(x){} return; }
@@ -1297,20 +1431,21 @@ function gHandleCall(c){
     if(e.call && e.call !== c){ e.call._ignore = true; try{ e.call.close(); }catch(x){} }   // they redialled: use the new connection
     c.answer(G.local, { sdpTransform });
     gWire(e, c);
-    if(G.cam) gSendVideo(e);
+    gSendVideo(e);
   }else if(kind === "gvideo"){
     c.answer();
     e.vin = c;
     const vid = e.tile.querySelector("video");
-    c.on("stream", st => { vid.srcObject = st; e.tile.classList.add("hasVid"); vid.play().catch(()=>{}); });
-    c.on("close", () => { if(e.vin === c){ e.vin = null; vid.srcObject = null; e.tile.classList.remove("hasVid"); } });
+    c.on("stream", st => { vid.srcObject = st; e.tile.classList.add("hasVid"); vid.play().catch(()=>{});
+      const sh = !!(c.metadata && c.metadata.share); if(e.vin === c && sh !== e.tile.classList.contains("sharing")){ e.tile.classList.toggle("sharing", sh); gPresent(e, sh); } });
+    c.on("close", () => { if(e.vin === c) gVidOff(e); });
   }else{ try{ c.close(); }catch(x){} }
 }
 function gCallPeer(id, name){
   const old = G.peers.get(id); if(old && old.call) return;
   const e = gEnsure(id, name); e.init = true;
   gWire(e, peer.call(id, G.local, { sdpTransform, metadata:{ kind:"group", name:G.myName } }));
-  if(G.cam) gSendVideo(e);
+  gSendVideo(e);
 }
 function gWire(e, c){
   e.call = c; e.born = Date.now(); e.dis = 0;
@@ -1326,7 +1461,7 @@ function gRecall(e){
   if(!peer || peer.destroyed || !G.local) return;
   if(e.call){ e.call._ignore = true; try{ e.call.close(); }catch(x){} e.call = null; }
   gWire(e, peer.call(e.id, G.local, { sdpTransform, metadata:{ kind:"group", name:G.myName } }));
-  if(G.cam) gSendVideo(e);
+  gSendVideo(e);
 }
 function gWatchdog(){
   if(!G.live) return;
@@ -1384,7 +1519,7 @@ function gConnect(roomId){
   p.on("call", c => { const k = c.metadata && c.metadata.kind; if(k === "group" || k === "gvideo") gHandleCall(c); else c.close(); });
   const dial = () => {
     if(gCancelled || peer !== p || p.destroyed) return;
-    const dc = p.connect(roomId, { reliable:true });
+    const dc = p.connect(room, { reliable:true });
     G.hostDc = dc;
     dc.on("open", () => { try{ dc.send({ t:"hello", name:G.myName, k:linkKey, pin:myPin, did:DID }); }catch(e){} });
     dc.on("data", gGuestMsg);
@@ -1395,7 +1530,7 @@ function gConnect(roomId){
   p.on("error", e => {
     if(peer !== p) return;
     if(e.type === "peer-unavailable" && !gCancelled){
-      if(!G.live){ setSub("Waiting for " + HOST_NAME + " to come online…"); clearTimeout(gRetry); gRetry = setTimeout(dial, 3000); }
+      if(!G.live){ setSub("Waiting for " + HOST_NAME + " to come online…"); swapRoom(); clearTimeout(gRetry); gRetry = setTimeout(dial, roomAlt ? 1500 : 3000); }
       else if(G.rejoining && !(G.hostDc && G.hostDc.open)){ clearTimeout(gRetry); gRetry = setTimeout(dial, 3000); }
       return;
     }
@@ -1405,7 +1540,7 @@ function gConnect(roomId){
 }
 function gStart(){
   G.live = true;
-  $("gGrid").innerHTML = ""; G.peers.clear();
+  $("gGrid").innerHTML = ""; $("gGrid").classList.remove("present", "focusing"); G.peers.clear();
   G.selfTile = gMakeTile("You");
   speakWatch(G.local, G.selfTile);
   $("gstage").classList.remove("hide"); show("none"); armGuard(); setMedia();
@@ -1414,7 +1549,7 @@ function gStart(){
     const sec = Math.floor((Date.now()-t0)/1000);
     $("gTimer").textContent = String(Math.floor(sec/60)).padStart(2,"0") + ":" + String(sec%60).padStart(2,"0");
   }, 500);
-  setIc($("gMute"), "mic"); $("gMute").classList.remove("off");
+  setIc($("gMute"), "mic"); setLabel($("gMute"), "Mute"); $("gMute").classList.remove("off");
   G.hostSeen = Date.now(); G.resumeAt = Date.now(); G.rejoining = false;
   clearInterval(G.hb); G.hb = setInterval(gBeat, 4000); clearInterval(G.wd); G.wd = setInterval(gWatchdog, 2500);
   keepAwake();
@@ -1425,16 +1560,14 @@ async function gStartCam(){
     G.cam = await getCam(G.facing, GROUP_VIDEO.width, GROUP_VIDEO.height, GROUP_VIDEO.fps);
     try{ G.cam.getVideoTracks()[0].contentHint = "motion"; }catch(x){}
   }catch(e){ G.cam = null; camError(e); return; }
-  const v = G.selfTile.querySelector("video");
-  v.srcObject = G.cam; v.style.transform = G.facing === "user" ? "scaleX(-1)" : "none"; v.play().catch(()=>{});
-  G.selfTile.classList.add("hasVid");
+  gSelfView();
   setIc($("gCam"), "video"); $("gCam").classList.add("off"); $("gFlip").classList.remove("hide");
-  G.peers.forEach(e => gSendVideo(e));
+  if(!G.share) gPushVideo();
 }
 function gStopCam(){
   if(G.cam){ G.cam.getTracks().forEach(t => t.stop()); G.cam = null; }
-  G.peers.forEach(e => { if(e.vout){ try{ e.vout.close(); }catch(x){} e.vout = null; } });
-  if(G.selfTile){ G.selfTile.classList.remove("hasVid"); G.selfTile.querySelector("video").srcObject = null; }
+  if(!G.share) gPushVideo();
+  gSelfView();
   setIc($("gCam"), "videooff"); $("gCam").classList.remove("off"); $("gFlip").classList.add("hide");
 }
 function gEnd(){
@@ -1443,7 +1576,7 @@ function gEnd(){
   clearInterval(G.hb); clearInterval(G.wd); clearInterval(G.rejoinT); G.rejoining = false; $("greconn").classList.add("hide");
   clearInterval(G.timerInt); G.timers.forEach(clearInterval); G.timers = [];
   Array.from(G.peers.keys()).forEach(gRemove);
-  gStopCam();
+  gStopShare(); gStopCam();
   if(G.local){ G.local.getTracks().forEach(t => t.stop()); G.local = null; }
   { const ms = G.members; G.members = []; setTimeout(() => ms.forEach(m => { try{ m.dc.close(); }catch(x){} }), 700); }
   if(G.hostDc){ try{ G.hostDc.close(); }catch(x){} G.hostDc = null; }
@@ -1454,7 +1587,7 @@ function gEnd(){
 $("gMute").onclick = () => {
   if(!G.local) return;
   const t = G.local.getAudioTracks()[0]; t.enabled = !t.enabled;
-  setIc($("gMute"), t.enabled ? "mic" : "micoff"); $("gMute").classList.toggle("off", !t.enabled);
+  setIc($("gMute"), t.enabled ? "mic" : "micoff"); setLabel($("gMute"), t.enabled ? "Mute" : "Unmute"); $("gMute").classList.toggle("off", !t.enabled);
 };
 $("gCam").onclick = () => { G.cam ? gStopCam() : gStartCam(); };
 $("gFlip").onclick = async () => { G.facing = G.facing === "user" ? "environment" : "user"; gStopCam(); await gStartCam(); };
@@ -1557,9 +1690,10 @@ function gGuestMsg(msg){
   else if(msg.t === "nogroup"){ gGuestEnd("This link is not a group link."); }
   else if(msg.t === "badpin"){ gGuestEnd("Wrong PIN. Check it and try again."); }
   else if(msg.t === "locked"){ gGuestEnd("Too many wrong PINs. Try again in 10 minutes."); }
-  else if(msg.t === "chat" || msg.t === "react"){ onNet(msg, null); }
+  else if(msg.t === "chat" || msg.t === "react" || msg.t === "gv"){ onNet(msg, null); }
 }
 function gGuestEnd(msg){
+  leaveFull();
   clearTimeout(ringTimeout); clearTimeout(gRetry); clearTimeout(gAgain);
   try{ if(G.hostDc && G.hostDc.open) G.hostDc.send({ t:"bye" }); }catch(e){}   // host removes us right away
   const hd = G.hostDc; G.hostDc = null;
@@ -1574,7 +1708,7 @@ let myPin = "";
 function gFields(on){ $("gName").classList.toggle("hide", !on); $("gPin").classList.toggle("hide", !(on && linkPin)); }
 function needPin(){ myPin = ($("gPin").value || "").replace(/\D/g, "").slice(0, 6); if(linkPin && myPin.length < 4){ setSub("Enter the PIN you were given (4 to 6 digits)"); $("gPin").focus(); return true; } return false; }
 function guestGroupSetup(roomId){
-  $("title").textContent = "Group call with " + HOST_NAME;
+  $("title").textContent = "Group call with " + HOST_NAME; paintAv();
   setSub("Enter your name and tap Join (up to " + GMAX + " people)");
   show("vGuest");
   gFields(true); $("gName").value = localStorage.getItem("tws_name") || "";
@@ -1583,10 +1717,11 @@ function guestGroupSetup(roomId){
   $("btnCancel").onclick = () => { clearMyAlert(); gGuestEnd("Cancelled."); };
   $("btnCall").onclick = async () => {
     if(needPin()) return;
+    goFull();
     G.myName = ($("gName").value || "Guest").trim().slice(0, 20) || "Guest";
     try{ localStorage.setItem("tws_name", G.myName); }catch(e){}
     G.local = await getMic(); if(G.local){ G.local.getVideoTracks().forEach(t => { G.local.removeTrack(t); t.stop(); }); }
-    if(!G.local) return;
+    if(!G.local){ leaveFull(); return; }
     await iceReady;
     gCancelled = false; G.isHost = false;
     setSub("Joining…"); ring(true);
@@ -1629,11 +1764,12 @@ function setBadges(){
   ["btnChat","gChat"].forEach(id => { const b = $(id).querySelector(".badge"); b.textContent = CH.unread > 9 ? "9+" : CH.unread; b.classList.toggle("hide", !CH.unread); });
 }
 function openChat(){
-  CH.open = true; CH.unread = 0; setBadges();
+  CH.open = true; document.body.classList.add("chatting"); unpinSelf(); CH.unread = 0; setBadges();
   $("reactBar").classList.add("hide"); $("chat").classList.remove("hide"); chatEmpty();
   setTimeout(() => $("chatList").scrollTop = $("chatList").scrollHeight, 0);
 }
-function closeChat(){ CH.open = false; $("chat").classList.add("hide"); $("emojiGrid").classList.add("hide"); }
+function unpinSelf(){ if(innerWidth >= 900){ const v = $("lvid"); v.style.left = v.style.top = v.style.right = ""; } }   // the stage changed width: put the own picture back in its corner
+function closeChat(){ if(CH.open) unpinSelf(); CH.open = false; document.body.classList.remove("chatting"); $("chat").classList.add("hide"); $("emojiGrid").classList.add("hide"); }
 function clearChat(){
   closeChat(); $("chatList").innerHTML = ""; CH.unread = 0; CH.dc = null; setBadges();
   $("reactBar").classList.add("hide"); $("floats").innerHTML = "";
@@ -1658,7 +1794,14 @@ function sendReact(emoji){
 function onNet(msg, fromDc){
   if(!msg) return;
   if(msg.t === "vok"){ vAck = true; return; }
-  if(msg.t === "cam" && !G.live){ remoteCam = !!msg.on; $("rvid").style.objectFit = msg.share ? "contain" : ""; applyRemoteCam(); return; }
+  if(msg.t === "cam" && !G.live){ remoteCam = !!msg.on; remoteShare = !!(msg.on && msg.share); applyRemoteCam(); fitRemote(); if(!remoteCam) stage.classList.remove("clean"); return; }
+  if(msg.t === "gv"){                                 // a group member turned their picture off
+    if(!G.live) return;
+    const id = fromDc ? fromDc.peer : String(msg.id || ""), e = G.peers.get(id);
+    if(e && e.vin) gVidOff(e);
+    if(G.isHost) netSend({ t:"gv", id }, fromDc);
+    return;
+  }
   if(msg.t === "bye" && !G.live){
     peerBye = true;
     if(rejoining){ const f = rejoinOnEnd; endRejoin(); cleanupCall(f || (() => {}), "Call ended"); }
@@ -1708,7 +1851,7 @@ function setupLeaveMessage(){
       const r = await fetch("https://ntfy.sh/", { method:"POST", headers:{ "Content-Type":"application/json" },
         body: JSON.stringify({ topic, title:"Message from " + name, message:text, priority:4, tags:["speech_balloon"], click: location.origin + location.pathname }) });
       if(!r.ok) throw new Error("http " + r.status);
-      $("msgStatus").textContent = "Message sent. " + HOST_NAME + " will see it on his phone."; $("msgText").value = "";
+      $("msgStatus").textContent = "Message sent. " + HOST_NAME + " will see it on their phone."; $("msgText").value = "";
       try{ localStorage.setItem("tws_name", name); }catch(e){}
     }catch(e){ $("msgStatus").textContent = "Could not send. Check your connection and try again."; }
     $("btnMsgSend").disabled = false;
@@ -1729,6 +1872,8 @@ async function deriveHash(user, pass, saltHex){
 function isAuthed(){ return !!ADMIN_HASH && (localStorage.getItem("tws_auth") === ADMIN_HASH || sessionStorage.getItem("tws_auth") === ADMIN_HASH); }
 function showLogin(){
   setSub("Sign in to manage your call links"); show("vLogin");
+  $("btnNotOwner").onclick = () => showMine();
+  $("title").textContent = "Talk with " + OWNER_NAME; paintAv(OWNER_NAME);
   let fails = +sessionStorage.getItem("tws_fails") || 0, lockUntil = +sessionStorage.getItem("tws_lock") || 0;
   $("vLogin").onsubmit = async e => {
     e.preventDefault();
@@ -1773,8 +1918,41 @@ function showSetup(){
     $("btnSetup").disabled = false;
   };
 }
+function showMine(){
+  const editing = hostStarted;                         // "Change" on the links screen reuses this form
+  setSub(editing ? "Change your name" : "Type your name to get your own calling links"); show("vMine");
+  if(!editing){ $("title").textContent = "Talk"; paintAv("T"); }
+  $("meName").value = editing ? ownName() : ""; $("meMsg").textContent = "";
+  $("btnOwner").classList.toggle("hide", editing);
+  setLabel($("btnMine"), editing ? "Save" : "Start");
+  $("btnOwner").onclick = () => { $("title").textContent = "Talk with " + OWNER_NAME; paintAv(OWNER_NAME); showLogin(); };
+  $("vMine").onsubmit = e => {
+    e.preventDefault();
+    const n = cleanName($("meName").value);
+    const bad = nameProblem(n); if(bad){ $("meMsg").textContent = bad; return; }
+    try{ localStorage.setItem("tws_me", n); }catch(x){}
+    HOST_NAME = n; $("title").textContent = "Talk with " + n; paintAv();
+    if(editing){
+      showMeRow(); renderLinks(true); setSub("Waiting for a call…"); show("vShare");
+      toast("Name changed. Copy your links again so people see the new name.", 6000);
+      return;
+    }
+    hostStart();
+  };
+}
+function cleanName(v){ return String(v || "").trim().replace(/\s+/g, " ").slice(0, 20); }
+function nameProblem(n){
+  if(n.length < 2) return "Type your name (at least 2 letters).";
+  if(n.toLowerCase() === OWNER_NAME.toLowerCase()) return "That name is taken. Add your surname or a nickname.";
+  return "";
+}
+function showMeRow(){
+  const r = $("meRow"); if(!r) return;
+  const n = ownName(); r.classList.toggle("hide", !n);
+  if(n){ $("meNow").textContent = n; $("btnEditName").onclick = e => { e.preventDefault(); if(!busy()) showMine(); }; }
+}
 function signOut(){
-  localStorage.removeItem("tws_auth"); sessionStorage.removeItem("tws_auth");
+  localStorage.removeItem("tws_auth"); sessionStorage.removeItem("tws_auth"); localStorage.removeItem("tws_me");
   if(peer){ try{ peer.destroy(); }catch(e){} peer = null; }
   location.reload();
 }
@@ -1796,12 +1974,17 @@ function patchLink(k, fn){ const a = getLinks(), l = a.find(x => x.k === k); if(
 function busy(){ return !!(call || incomingActive || G.live || rejoining); }
 function fmtT(t){ return new Date(t).toLocaleString([], { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }); }
 function fmtD(sec){ sec = Math.max(0, sec | 0); return String(Math.floor(sec/60)).padStart(2,"0") + ":" + String(sec % 60).padStart(2,"0"); }
-function linkUrl(l){
-  const id = localStorage.getItem("tws_id") || "", tp = localStorage.getItem("tws_topic") || "";
-  if(id.indexOf("tws-") === 0 && tp.indexOf("tws-n-") === 0){      // short form
-    return location.origin + location.pathname + "?c=" + id.slice(4) + "." + tp.slice(6) + "." + l.k + "." + (curTheme.length === 7 ? curTheme : curTheme.charAt(0)) + ((l.type === "group" || l.pin) ? "." + (l.type === "group" ? "G" : "") + (l.pin ? "P" : "") : "");
-  }
-  return location.origin + location.pathname + "?r=" + id + "&n=" + tp + "&k=" + l.k + (l.type === "group" ? "&g=1" : "") + (l.pin ? "&p=1" : "") + "&th=" + curTheme;
+function linkUrl(l){ const h = ownName(); return linkUrl0(l) + (h ? "&h=" + encodeURIComponent(h) : ""); }
+/* The host answers on a short code: the first 10 characters of this phone's id. Links sent earlier carry the long id,
+   and the page shortens it the same way, so they reach the same place. */
+function shortId(id){ return String(id || "").slice(0, 14); }                      // "tws-" + 10
+function hostTopic(){ return shortId(localStorage.getItem("tws_id")).replace("tws-", "tws-n-"); }
+function hostTopics(){ const t = hostTopic(), old = localStorage.getItem("tws_topic"); return old && old !== t ? [t, old] : [t]; }   // alerts from links sent earlier use the old topic
+function newKey(){ const A = "abcdefghijklmnopqrstuvwxyz0123456789"; let o = ""; while(o.length < 6){ const b = crypto.getRandomValues(new Uint8Array(1))[0]; if(b < 252) o += A[b % 36]; } return o; }
+function linkUrl0(l){
+  const col = curTheme === "spatial" ? "" : (isCustom(curTheme) ? curTheme : curTheme.charAt(0)), fl = (l.type === "group" ? "G" : "") + (l.pin ? "P" : "");
+  // links from people using their own name go through u/, whose WhatsApp card does not say "Shebi"
+  return location.origin + location.pathname.replace(/index\.html$/, "") + (ownName() ? "u/" : "") + "?" + shortId(localStorage.getItem("tws_id")).slice(4) + l.k + (col || fl ? "." + col + fl : "");
 }
 function linkMeta(l){
   const t = l.type === "group" ? "Group (up to " + GMAX + ")" : "1-to-1";
@@ -1836,7 +2019,7 @@ function renderLinks(force){
         try{ await navigator.clipboard.writeText(u); setLabel(copy, "Copied"); setTimeout(() => setLabel(copy, "Copy"), 1500); }
         catch(e){ window.prompt("Copy this link", u); }
       });
-      const wa = mkBtn("WhatsApp", "share", () => window.open("https://wa.me/?text=" + encodeURIComponent("Call me here: " + linkUrl(l)), "_blank"));
+      const wa = mkBtn("WhatsApp", "share", () => window.open("https://wa.me/?text=" + encodeURIComponent("📞 Tap to call " + HOST_NAME + "\n" + linkUrl(l)), "_blank"));
       const off = mkBtn("Disable", "ban", () => { patchLink(l.k, x => { x.off = true; }); afterLinksChanged(); }, "end");
       row.append(copy, wa, off);
     }else{
@@ -1890,15 +2073,6 @@ function showHistory(){
   setSub("Call history"); show("vHist");
 }
 
-/* ---- spatial tilt: the home card leans slightly toward the finger or mouse (not during calls, to keep the phone cool) ---- */
-(function(){
-  const card = document.getElementById("card"); if(!card || matchMedia("(prefers-reduced-motion:reduce)").matches) return;
-  const set = (rx, ry) => { card.style.setProperty("--rx", rx + "deg"); card.style.setProperty("--ry", ry + "deg"); };
-  window.addEventListener("pointermove", e => { if(e.target.closest && e.target.closest("input,textarea,select")) return; set((-(e.clientY / innerHeight - .5) * 6).toFixed(2), ((e.clientX / innerWidth - .5) * 8).toFixed(2)); }, { passive:true });
-  window.addEventListener("pointerleave", () => set(0, 0));
-  window.addEventListener("pointerup", () => setTimeout(() => set(0, 0), 600));
-})();
-
 /* ---- ring sound picker ---- */
 (function(){
   const sel = $("selRing"); if(!sel) return;
@@ -1941,7 +2115,7 @@ function buildThemePickers(){
   markThemes();
 }
 function markThemes(){
-  const cu = curTheme.length === 7;
+  const cu = isCustom(curTheme);
   document.querySelectorAll(".sw").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.th === (cu ? "custom" : curTheme))));
   document.querySelectorAll(".sw.custom input").forEach(i => { if(cu) i.value = getTheme(curTheme).hex; });
   document.querySelectorAll(".thn").forEach(n => { n.textContent = getTheme(curTheme).n; });
@@ -1960,14 +2134,17 @@ $("btnInstall").onclick = async () => { if(!deferredInstall) return; try{ deferr
 
 let hostStarted = false;
 function hostSetup(){
-  $("title").textContent = "Talk with " + HOST_NAME;
+  $("title").textContent = "Talk with " + HOST_NAME; paintAv();
+  if(ownName()){ hostStart(); return; }                                   // anyone using the app with their own name
+  if(!isAuthed()){ showMine(); return; }                                  // new phone: ask for a name (Shebi can sign in from there)
   if(!ADMIN_HASH){ showSetup(); return; }
   if(!isAuthed()){ showLogin(); return; }
   hostStart();
 }
 function hostStart(){
   if(hostStarted) return; hostStarted = true;
-  $("vLogin").classList.add("hide"); $("vSetup").classList.add("hide");
+  $("vLogin").classList.add("hide"); $("vSetup").classList.add("hide"); $("vMine").classList.add("hide");
+  showMeRow();
   if(ADMIN_HASH){ $("btnSignOut").classList.remove("hide"); $("btnSignOut").onclick = signOut; }
   ["tws_mode","tws_exp","tws_type"].forEach(k => localStorage.removeItem(k));   // settings of the old single-link version
   if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
@@ -1983,7 +2160,7 @@ function hostStart(){
     }
     const mode = $("selMode").value, hours = { "1h":1, "24h":24, "7d":168 }[mode];
     const l = {
-      k: randId().slice(4, 14),
+      k: newKey(),
       label: ($("inLabel").value || "").trim().slice(0, 30) || ("Link " + fmtT(Date.now())),
       type: $("selType").value === "group" ? "group" : "one",
       mode: mode === "once" ? "once" : (hours ? "timed" : "reuse"),
@@ -2031,15 +2208,14 @@ async function createLink(){
   creating = true; linkActive = true;
   await iceReady;
   const id = localStorage.getItem("tws_id") || randId();
-  const topic = localStorage.getItem("tws_topic") || randId().replace("tws-","tws-n-");   // alert topic stays the same for all your links
-  localStorage.setItem("tws_id", id); localStorage.setItem("tws_topic", topic);
-  try{ if(window.TwsNative) TwsNative.setTopic(topic); }catch(e){}   // the Android app listens for calls on this topic
+  localStorage.setItem("tws_id", id);
+  try{ if(window.TwsNative) TwsNative.setTopic(hostTopics().join(",")); }catch(e){}   // the Android app listens for calls on these topics (ntfy takes a comma list)
   nativeLinks();
-  const p = newPeer(id); peer = p;
+  const p = newPeer(shortId(id)); peer = p;
 
   p.on("open", () => {
     creating = false;
-    $("topicBox").textContent = topic;
+    $("topicBox").textContent = hostTopics().join(" , ");
     renderLinks(true);
     $("btnAlerts").classList.toggle("hide", alertsReady);
     if(!busy() && $("vCreate").classList.contains("hide") && $("vHist").classList.contains("hide")){ setSub("Waiting for a call…"); show("vShare"); }
@@ -2135,6 +2311,30 @@ function afterHostCall(msg){
 }
 
 /* ================= GUEST ================= */
+// Phones: hide the browser's bars from the moment the caller taps Call until the call is over (iPhones do not offer this to web pages)
+function goFull(){
+  try{ if(window.TwsNative || !matchMedia("(pointer:coarse)").matches || document.fullscreenElement) return;
+    const p = document.documentElement.requestFullscreen({ navigationUI:"hide" }); if(p) p.catch(()=>{}); }catch(e){}
+}
+function leaveFull(){ try{ if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); }catch(e){} }
+// Somebody who called before (name saved, microphone already allowed) taps the link and it calls by itself after 3 seconds.
+// Only on a fresh open of the link: never on reload, Back, or a tab the browser brings back by itself.
+async function directCall(){
+  try{
+    const flag = "tws_direct_" + linkKey, nav = performance.getEntriesByType("navigation")[0];
+    if(linkPin || !localStorage.getItem("tws_name") || sessionStorage.getItem(flag) || (nav && nav.type !== "navigate")) return;
+    sessionStorage.setItem(flag, "1");
+    if((await navigator.permissions.query({ name:"microphone" })).state !== "granted") return;
+    if(document.hidden || peer || $("vGuest").classList.contains("hide")) return;
+    let n = 3, iv = null;
+    const box = $("autoBox"), stop = () => { clearInterval(iv); box.classList.add("hide"); document.removeEventListener("visibilitychange", hid); };
+    const hid = () => { if(document.hidden) stop(); };
+    const say = () => { $("autoTxt").textContent = "Calling " + HOST_NAME + " in " + n + "…"; };
+    say(); box.classList.remove("hide"); document.addEventListener("visibilitychange", hid);
+    $("btnAutoStop").onclick = stop; $("gName").addEventListener("focus", stop, { once:true }); $("btnCall").addEventListener("click", stop, { once:true });
+    iv = setInterval(() => { if(--n > 0) say(); else { stop(); $("btnCall").click(); } }, 1000);
+  }catch(e){}
+}
 let gCancelled = false, gRetry = null, gAgain = null, gRedial = null, gAcked = false;
 // the caller gave up before Shebi answered: stop his ringing (web page and Android app)
 function guestGaveUp(){
@@ -2166,7 +2366,7 @@ function notifyHost(topic, name, group){
 }
 // the host answered, declined or the caller gave up: dismiss that alert (and its repeating sound) on the phone
 function clearHostAlert(k){
-  try{ const t = localStorage.getItem("tws_topic"); if(t && k) fetch("https://ntfy.sh/" + encodeURIComponent(t) + "/" + ntfySeq(k) + "/clear", { method:"PUT" }); }catch(e){}
+  try{ if(k) hostTopics().forEach(t => fetch("https://ntfy.sh/" + encodeURIComponent(t) + "/" + ntfySeq(k) + "/clear", { method:"PUT" }).catch(()=>{})); }catch(e){}
 }
 // a short message from the host: link disabled / expired, call declined, host busy
 function guestNotice(m){
@@ -2187,8 +2387,9 @@ function guestNotice(m){
 }
 function guestSetup(roomId){
   if(isGroup){ guestGroupSetup(roomId); return; }
-  $("title").textContent = "Call " + HOST_NAME;
+  $("title").textContent = "Call " + HOST_NAME; paintAv();
   setSub("Enter your name and tap the button to start an audio call");
+  setLabel($("btnCall"), "Call " + HOST_NAME);
   show("vGuest");
   gFields(true); $("gName").value = localStorage.getItem("tws_name") || "";
 
@@ -2203,10 +2404,11 @@ function guestSetup(roomId){
 
   $("btnCall").onclick = async () => {
     if(needPin()) return;
+    goFull();
     myGuestName = ($("gName").value || "").trim().slice(0, 20) || "Guest";
     try{ localStorage.setItem("tws_name", myGuestName); }catch(e){}
     localStream = await getMic();
-    if(!localStream) return;
+    if(!localStream){ leaveFull(); return; }
     await iceReady;
     gCancelled = false;
     setSub("Calling " + HOST_NAME + "…"); ring(true);
@@ -2222,7 +2424,7 @@ function guestSetup(roomId){
     const dial = () => {
       if(gCancelled || !peer || peer.destroyed) return;
       gAcked = false;
-      const c = peer.call(roomId, localStream, { sdpTransform, metadata:{ kind:"audio", name:myGuestName, k:linkKey, pin:myPin } });
+      const c = peer.call(room, localStream, { sdpTransform, metadata:{ kind:"audio", name:myGuestName, k:linkKey, pin:myPin } });
       bindCall(c, afterGuestCall);
       // Shebi's phone says "ringing" as soon as the call reaches it. No word in 8 s = the call got lost
       // (e.g. his app was asleep and just woke up): quietly try again.
@@ -2248,7 +2450,7 @@ function guestSetup(roomId){
       if(e.type === "peer-unavailable" && !gCancelled){
         setSub("Waiting for " + HOST_NAME + " to come online…");
         if(call){ call._ignore = true; try{ call.close(); }catch(x){} call = null; }
-        gRetry = setTimeout(dial, 3000);
+        swapRoom(); gRetry = setTimeout(dial, roomAlt ? 1500 : 3000);
         return;
       }
       gCancelled = true; clearTimeout(gRetry);
@@ -2257,6 +2459,7 @@ function guestSetup(roomId){
   };
 }
 function afterGuestCall(msg){
+  leaveFull();
   clearTimeout(gRetry); clearTimeout(gAgain); clearTimeout(gRedial);
   setSub(msg); show("vGuest");
   $("btnCall").classList.remove("hide"); $("btnCall").disabled = false; setLabel($("btnCall"), "Call again");
@@ -2265,11 +2468,15 @@ function afterGuestCall(msg){
 }
 
 /* ================= INIT ================= */
-const room = new URLSearchParams(location.search).get("r");
+let room = new URLSearchParams(location.search).get("r");
+// Older links carry the long id. Try the short one first; if nobody is there, try the long one (that phone still runs the older page), and so on.
+let roomAlt = room && shortId(room) !== room ? room : null;
+if(roomAlt) room = shortId(room);
+function swapRoom(){ if(!roomAlt) return; const r = room; room = roomAlt; roomAlt = r; remoteId = room; if(G.room) G.room = room; }
 const linkKey = new URLSearchParams(location.search).get("k") || "";
 const isGroup = new URLSearchParams(location.search).get("g") === "1";
 if(!navigator.mediaDevices || !window.Peer){ setSub("This browser is not supported or you are offline."); }
-else if(room){ guestSetup(room); setupLeaveMessage(); }
+else if(room){ guestSetup(room); setupLeaveMessage(); if(!isGroup) directCall(); }
 else hostSetup();
 
 window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}catch(e){} });
@@ -2329,7 +2536,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.15 · 4 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.17 · 22 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

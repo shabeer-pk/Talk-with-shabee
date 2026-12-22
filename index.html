@@ -43,7 +43,7 @@ const OLD_HOST = "shabeer-pk.github.io", NEW_HOME = "https://call.kl10mallu.com/
     if(!fromOld) return;
     var m = JSON.parse(decodeURIComponent(raw)), links = [];
     try{ links = JSON.parse(localStorage.getItem("tws_links") || "[]"); }catch(e){}
-    var HOST = ["tws_id", "tws_links", "tws_topic", "tws_tok", "tws_dead"];           // these belong together, never mix two phones' sets
+    var HOST = ["tws_id", "tws_links", "tws_topic", "tws_tok", "tws_dead", "tws_live"];           // these belong together, never mix two phones' sets
     var takeHost = !!m.tws_id && !(localStorage.getItem("tws_id") && links.length);
     if(takeHost) HOST.forEach(function(k){ localStorage.removeItem(k); });
     Object.keys(m).forEach(function(k){
@@ -952,7 +952,16 @@ async function showCallNotification(who){
 }
 async function clearCallNotification(){
   try{ if(typeof ringK === "string" && ringK) clearHostAlert(ringK); }catch(e){}
+  try{ if(window.TwsNative && TwsNative.stopRing) TwsNative.stopRing(); }catch(e){}
   try{ const reg = await navigator.serviceWorker.getRegistration(); if(reg){ (await reg.getNotifications({ tag:"tws-call" })).forEach(n => n.close()); } }catch(e){}
+}
+
+/* Host: ring for an incoming call. While the app is minimised the page still gets the call and tells the caller "ringing", but its own sound and
+   screen are not noticed. So then the phone itself must ring: the app does it (TwsNative.ring), or, in older apps and browsers, an alert to our own topic. */
+function ringHost(who, k, title){
+  if(document.hidden && window.TwsNative && TwsNative.ring){ try{ TwsNative.ring(title); return; }catch(e){} }
+  startRingtone(); showCallNotification(who);
+  if(document.hidden) notifyHost(hostTopic(), who, /^Group/.test(who), k);
 }
 
 /* ---------- call UI helpers ---------- */
@@ -1591,6 +1600,7 @@ function gConnect(roomId){
   p.on("error", e => {
     if(peer !== p) return;
     if(e.type === "peer-unavailable" && !gCancelled){
+      if(!G.live && linkDoubt){ gGuestEnd(""); showDead(); return; }
       if(!G.live){ setSub("Waiting for " + HOST_NAME + " to come online…"); swapRoom(); clearTimeout(gRetry); gRetry = setTimeout(dial, roomAlt ? 1500 : 3000); }
       else if(G.rejoining && !(G.hostDc && G.hostDc.open)){ clearTimeout(gRetry); gRetry = setTimeout(dial, 3000); }
       return;
@@ -1709,7 +1719,7 @@ function hostGroupJoin(dc, name, k, pin, did){
 }
 function hostGroupRing(who){
   incomingActive = true;
-  setSub((who || "Someone") + " is calling (group)…"); ring(true); startRingtone(); showCallNotification("Group call: " + (who || "someone")); show("vIncoming");
+  setSub((who || "Someone") + " is calling (group)…"); ring(true); show("vIncoming"); ringHost("Group call: " + (who || "someone"), ringK, (who || "Someone") + " wants to join the group call");
   $("btnAnswer").onclick = async () => {
     stopRingtone(); clearCallNotification();
     G.local = await getMic(); if(G.local){ G.local.getVideoTracks().forEach(t => { G.local.removeTrack(t); t.stop(); }); }
@@ -2032,6 +2042,28 @@ function tellDead(){
       .then(x => { if(x.ok){ const n = getDead(); n[k] = Date.now(); saveDead(n); } }).catch(() => {});
   });
 }
+/* Second note, on topic tws-s-<host code>: which links are live. A link that is not in it (for example disabled and removed before dead links left notes)
+   is dead too. Keys are only given as a short, slow hash, so nobody can read a live key out of it. */
+async function liveHash(code, k){
+  const enc = new TextEncoder(), key = await crypto.subtle.importKey("raw", enc.encode(k), "PBKDF2", false, ["deriveBits"]);
+  const b = new Uint8Array(await crypto.subtle.deriveBits({ name:"PBKDF2", salt: enc.encode("tws-live-" + code), iterations:50000, hash:"SHA-256" }, key, 256));
+  return Array.from(b.slice(0, 3), x => x.toString(16).padStart(2, "0")).join("").slice(0, 5);
+}
+function liveTopic(id){ return shortId(id).replace("tws-", "tws-s-"); }
+let liveTried = 0, liveTriedSig = "";
+async function tellLive(){
+  const id = localStorage.getItem("tws_id"); if(!id) return;
+  const live = activeLinks(), sig = shortId(id) + live.map(l => l.k + (l.exp || 0)).sort().join();
+  let last = {}; try{ last = JSON.parse(localStorage.getItem("tws_live") || "{}") || {}; }catch(e){}
+  if(last.sig === sig && Date.now() - last.t < 48 * 3600000) return;
+  if(liveTriedSig === sig && Date.now() - liveTried < 60000) return;
+  liveTried = Date.now(); liveTriedSig = sig;
+  try{
+    const t = Date.now(), o = {}; for(const l of live) o[await liveHash(shortId(id), l.k)] = l.exp || 0;
+    const x = await fetch("https://ntfy.sh/", { method:"POST", body: JSON.stringify({ topic: liveTopic(id), message: JSON.stringify({ t, live:o }), priority:1, delay:"70h" }) });
+    if(x.ok) localStorage.setItem("tws_live", JSON.stringify({ sig, t }));
+  }catch(e){}
+}
 function listening(){ return getLinks().length > 0 || Object.keys(getDead()).length > 0; }      // stay reachable for dead links too, to answer "not active"
 function idleText(){ return activeLinks().length ? "Waiting for a call…" : "No active links. Create a new one."; }
 function patchLink(k, fn){ const a = getLinks(), l = a.find(x => x.k === k); if(l){ fn(l); saveLinks(a); } }
@@ -2094,7 +2126,7 @@ function renderLinks(force){
 // after any change to the links: refresh the list, and start or stop listening for calls
 function afterLinksChanged(){ renderLinks(true); syncPeer(); }
 function syncPeer(){
-  tellDead();
+  tellDead(); tellLive();
   if(activeLinks().length){ linkActive = true; if((!peer || peer.destroyed) && !creating) createLink(); return; }
   linkActive = false;
   if(busy()) return;                                   // never cut a live call because a link was disabled
@@ -2120,7 +2152,21 @@ function hostBack(){            // this page is in front (again)
   claimPage();
   // after a while in the background the line to the call server is often dead without the page being told: open a fresh one
   if(mineAlready && away > 4000 && !busy() && peer && peer.open && !peer.destroyed){ try{ peer.disconnect(); }catch(e){} }
-  hostWatchdog();
+  hostWatchdog(); checkNewer();
+}
+/* The app can stay open for days, so a new version must be picked up without the person closing it: compare with the server and reload when idle.
+   In a browser a reload would lock the ring sound again, so there it only happens while the sound is not switched on. */
+let newerAt = 0;
+async function checkNewer(){
+  if(Date.now() - newerAt < 60000) return; newerAt = Date.now();
+  try{
+    const mine = /v[\d.]+/.exec($("appVer").textContent)[0];
+    const t = await (await fetch(location.pathname + "?fresh=" + Date.now(), { cache:"no-store" })).text();
+    const m = /id="appVer"[^>]*>[^<]*?(v[\d.]+)/.exec(t);
+    if(!m || m[1] === mine || sessionStorage.getItem("tws_upd") === m[1]) return;
+    if(busy() || $("vShare").classList.contains("hide") || !(window.TwsNative || !alertsReady)) return;
+    sessionStorage.setItem("tws_upd", m[1]); location.reload();
+  }catch(e){}
 }
 function hostToken(){           // same secret every time, so the call server hands the id back at once instead of saying "taken"
   let t = null; try{ t = localStorage.getItem("tws_tok"); if(!t){ t = randId().slice(4); localStorage.setItem("tws_tok", t); } }catch(e){}
@@ -2130,7 +2176,7 @@ function hostWatchdog(){
   if(!ownsPage()){ standDown(); return; }
   if(creating && Date.now() - creatingAt > 12000){ creating = false; if(peer && !peer.open && !busy()){ const p = peer; peer = null; try{ p.destroy(); }catch(e){} } }   // no answer from the call server: start over
   renderLinks();
-  tellDead();
+  tellDead(); tellLive();
   const act = activeLinks().length > 0;
   if(!act && linkActive) syncPeer();                   // the last link just expired
   linkActive = act;
@@ -2267,7 +2313,7 @@ function hostStart(){
     $("inPin").value = "";
     const a = getLinks(); a.unshift(l); saveLinks(a);
     enableAlerts();                                    // user tap: unlock ring sound + ask notification permission
-    renderLinks(true); linkActive = true;
+    renderLinks(true); linkActive = true; tellLive();
     if(peer && !peer.destroyed && peer.open){ setSub("Waiting for a call…"); show("vShare"); }
     else{ setSub("Connecting…"); show("vShare"); createLink(); }
   };
@@ -2282,8 +2328,8 @@ function hostStart(){
 
   if(activeLinks().length){ renderLinks(true); setSub("Connecting…"); show("vShare"); createLink(); }
   else{ renderLinks(true); syncPeer(); }
-  tellDead();
-  setInterval(hostWatchdog, 10000);
+  tellDead(); tellLive();
+  setInterval(hostWatchdog, 10000); setInterval(checkNewer, 1800000);
   document.addEventListener("visibilitychange", () => { if(document.hidden) hiddenAt = Date.now(); else hostBack(); });
   window.addEventListener("focus", () => { if(!ownsPage()) hostBack(); });
   window.addEventListener("pointerdown", () => { if(!ownsPage()) hostBack(); });
@@ -2353,7 +2399,7 @@ async function createLink(){
     curIncoming = incoming; tellGuest(incoming.peer, "ringing");
     remoteId = incoming.peer; incomingActive = true;
     callerName = String(md.name || "Guest").slice(0, 20); ringK = L.k; ringLabel = L.label;
-    setSub(callerName + " is calling…"); ring(true); startRingtone(); showCallNotification(callerName); show("vIncoming");
+    setSub(callerName + " is calling…"); ring(true); show("vIncoming"); ringHost(callerName, ringK, callerName + " is calling");
     const done = () => { incomingActive = false; stopRingtone(); ring(false); clearCallNotification(); };
     $("btnAnswer").onclick = async () => {
       stopRingtone(); clearCallNotification();
@@ -2435,7 +2481,7 @@ async function directCall(){
   }catch(e){}
 }
 /* ---- dead link: say so at once instead of "Calling…" ---- */
-let linkDead = false;
+let linkDead = false, linkDoubt = false;       // doubt: not in the host's list of live links; dead if the host does not answer either
 function deadKey(){ return shortId(room) + linkKey; }
 function deadList(){ try{ const a = JSON.parse(localStorage.getItem("tws_off") || "[]"); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
 function showDead(forGood){
@@ -2456,8 +2502,18 @@ let offReady = Promise.resolve();
 function checkDead(){
   if(!linkKey) return;
   if(deadList().includes(deadKey())){ linkOff(); return; }
-  const look = fetch("https://ntfy.sh/" + deadTopic(room, linkKey) + "/json?poll=1&since=all&sched=1").then(x => x.ok ? x.text() : "").then(t => {
-    if(t.split("\n").some(l => { try{ const m = JSON.parse(l); return m.event === "message" && m.message === DEAD_NOTE; }catch(e){ return false; } })) linkOff();
+  const look = fetch("https://ntfy.sh/" + deadTopic(room, linkKey) + "," + liveTopic(room) + "/json?poll=1&since=all&sched=1").then(x => x.ok ? x.text() : "").then(async t => {
+    let list = null;
+    for(const l of t.split("\n")){
+      try{
+        const m = JSON.parse(l); if(m.event !== "message") continue;
+        if(m.topic === deadTopic(room, linkKey)){ if(m.message === DEAD_NOTE){ linkOff(); return; } }
+        else{ const o = JSON.parse(m.message); if(o.live && (!list || o.t > list.t)) list = o; }
+      }catch(e){}
+    }
+    if(!list) return;
+    const exp = list.live[await liveHash(shortId(room), linkKey)];
+    linkDoubt = exp === undefined || (exp > 0 && Date.now() > exp);
   }).catch(() => {});
   offReady = Promise.race([look, new Promise(ok => setTimeout(ok, 2500))]);      // never hold up a call for long
 }
@@ -2480,14 +2536,14 @@ function clearMyAlert(){
   try{ const t = new URLSearchParams(location.search).get("n"); if(t) fetch("https://ntfy.sh/" + encodeURIComponent(t) + "/" + ntfySeq(linkKey) + "/clear", { method:"PUT" }); }catch(e){}
 }
 function ntfySeq(k){ return "c-" + String(k || "x").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40); }
-function notifyHost(topic, name, group){
+function notifyHost(topic, name, group, key){      // key: given when the host alerts itself
   if(!topic) return;
   const who = (name || "").trim() || "Someone";
   try{
     fetch("https://ntfy.sh/", { method:"POST", body: JSON.stringify({
-      topic, title: "\ud83d\udcde " + who + (group ? " wants to join the group call" : " is calling"),
+      topic, title: "\ud83d\udcde " + who + (group && !key ? " wants to join the group call" : " is calling"),
       message: "Tap to open Talk with Shebi and answer.", priority:5, tags:["phone"],
-      click: location.origin + location.pathname, sequence_id: ntfySeq(typeof linkKey === "string" ? linkKey : "") }) });
+      click: location.origin + location.pathname, sequence_id: ntfySeq(key || linkKey) }) });
   }catch(e){}
 }
 // the host answered, declined or the caller gave up: dismiss that alert (and its repeating sound) on the phone
@@ -2576,6 +2632,7 @@ function guestSetup(roomId){
     peer.on("error", e => {
       if(rejoining || (call && call._streamed)) return;      // an established call is not ended by a signalling hiccup
       if(e.type === "peer-unavailable" && !gCancelled){
+        if(linkDoubt){ gCancelled = true; if(call){ call._ignore = true; try{ call.close(); }catch(x){} } cleanupCall(afterGuestCall, ""); showDead(); return; }
         setSub("Waiting for " + HOST_NAME + " to come online…");
         if(call){ call._ignore = true; try{ call.close(); }catch(x){} call = null; }
         swapRoom(); gRetry = setTimeout(dial, roomAlt ? 1500 : 3000);
@@ -2664,7 +2721,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.21 · 22 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.22 · 22 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

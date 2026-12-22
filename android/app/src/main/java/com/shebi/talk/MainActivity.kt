@@ -37,6 +37,7 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var autoAnswerUntil = 0L
     private var pendingWebPerm: PermissionRequest? = null
     private var setupStep = 0
+    private var declineOnPage: (() -> Unit)? = null
 
     private val prefs by lazy { getSharedPreferences(Cfg.PREFS, Context.MODE_PRIVATE) }
 
@@ -81,6 +82,14 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+
+        val page = web
+        declineOnPage = {
+            page.post {
+                page.evaluateJavascript("(function(){var v=document.getElementById('vIncoming');if(v&&!v.classList.contains('hide'))document.getElementById('btnDecline').click();})()", null)
+            }
+        }
+        Cfg.onDecline = declineOnPage
 
         handleIntent(intent)
         web.loadUrl(intent?.data?.takeIf { it.host in Cfg.APP_HOSTS }?.toString() ?: homeUrl())
@@ -217,6 +226,11 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() { super.onStart(); Cfg.visible = true }
     override fun onStop() { Cfg.visible = false; super.onStop() }
 
+    override fun onDestroy() {
+        if (Cfg.onDecline === declineOnPage) Cfg.onDecline = null
+        super.onDestroy()
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (inCall) enterPip()
@@ -233,6 +247,8 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun newHome(): Boolean = true   // this app can follow the page to its new address
         @JavascriptInterface fun homeReady() { prefs.edit().putBoolean(Cfg.KEY_MOVED, true).apply() }
         @JavascriptInterface fun appVersion(): String = BuildConfig.VERSION_NAME
+        /** a call reached the page while the app is minimised: ring like a phone call */
+        @JavascriptInterface fun ring(title: String) { if (!Cfg.visible && !Cfg.inCall) Ringer.start(this@MainActivity, title.take(80)) }
         @JavascriptInterface fun stopRing() { Ringer.stop(this@MainActivity) }
         @JavascriptInterface fun setLinks(json: String) { prefs.edit().putString(Cfg.KEY_LINKS, json).apply() }
 

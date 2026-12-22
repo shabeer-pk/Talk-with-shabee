@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Rational
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -48,7 +49,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         Notif.channels(this)
 
-        web = WebView(this)
+        // Stays "visible" for the page while minimised: Android slows down hidden pages until the line to the call server drops and calls are missed
+        web = object : WebView(this) {
+            override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(View.VISIBLE) }
+        }
         setContentView(FrameLayout(this).apply { addView(web, FrameLayout.LayoutParams(-1, -1)) })
 
         with(web.settings) {
@@ -223,8 +227,10 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) { moveTaskToBack(true) }
     }
 
-    override fun onStart() { super.onStart(); Cfg.visible = true }
-    override fun onStop() { Cfg.visible = false; super.onStop() }
+    override fun onStart() { super.onStart(); Cfg.visible = true; tellPage(true) }
+    override fun onStop() { Cfg.visible = false; tellPage(false); super.onStop() }
+
+    private fun tellPage(front: Boolean) { web.evaluateJavascript("window.nativeFront&&nativeFront($front)", null) }
 
     override fun onDestroy() {
         if (Cfg.onDecline === declineOnPage) Cfg.onDecline = null
@@ -247,6 +253,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun newHome(): Boolean = true   // this app can follow the page to its new address
         @JavascriptInterface fun homeReady() { prefs.edit().putBoolean(Cfg.KEY_MOVED, true).apply() }
         @JavascriptInterface fun appVersion(): String = BuildConfig.VERSION_NAME
+        @JavascriptInterface fun isFront(): Boolean = Cfg.visible
         /** a call reached the page while the app is minimised: ring like a phone call */
         @JavascriptInterface fun ring(title: String) { if (!Cfg.visible && !Cfg.inCall) Ringer.start(this@MainActivity, title.take(80)) }
         @JavascriptInterface fun stopRing() { Ringer.stop(this@MainActivity) }

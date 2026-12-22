@@ -958,10 +958,11 @@ async function clearCallNotification(){
 
 /* Host: ring for an incoming call. While the app is minimised the page still gets the call and tells the caller "ringing", but its own sound and
    screen are not noticed. So then the phone itself must ring: the app does it (TwsNative.ring), or, in older apps and browsers, an alert to our own topic. */
+function isAway(){ try{ if(window.TwsNative && TwsNative.isFront) return !TwsNative.isFront(); }catch(e){} return document.hidden; }
 function ringHost(who, k, title){
-  if(document.hidden && window.TwsNative && TwsNative.ring){ try{ TwsNative.ring(title); return; }catch(e){} }
+  if(isAway() && window.TwsNative && TwsNative.ring){ try{ TwsNative.ring(title); return; }catch(e){} }
   startRingtone(); showCallNotification(who);
-  if(document.hidden) notifyHost(hostTopic(), who, /^Group/.test(who), k);
+  if(isAway()) notifyHost(hostTopic(), who, /^Group/.test(who), k);
 }
 
 /* ---------- call UI helpers ---------- */
@@ -2024,13 +2025,14 @@ function activeLinks(){ return getLinks().filter(l => linkState(l) === "active")
 function findLink(k){ return k ? getLinks().find(l => l.k === k) : null; }
 /* A caller must be told when a link is dead, also while this phone is offline. There is no server, so each dead link leaves a note on its own
    ntfy topic: scheduled 70 h ahead, it can be read (sched=1) from now until 12 h after that. Renewed every 2 days while the app is in use. */
+let notesBlocked = false;        // ntfy.sh refuses posts from web pages (seen 2026-12-22): try once per page load, not every minute
 const DEAD_NOTE = "link-off", deadTried = {};
 function getDead(){ try{ return JSON.parse(localStorage.getItem("tws_dead") || "{}") || {}; }catch(e){ return {}; } }      // { key: time of the last note }
 function saveDead(d){ try{ localStorage.setItem("tws_dead", JSON.stringify(d)); }catch(e){} }
 function deadTopic(id, k){ return shortId(id).replace("tws-", "tws-s-") + "-" + ntfySeq(k).slice(2); }
 function isDead(k){ const L = findLink(k); return L ? linkState(L) !== "active" : k in getDead(); }
 function tellDead(){
-  const id = localStorage.getItem("tws_id"); if(!id) return;
+  const id = localStorage.getItem("tws_id"); if(!id || notesBlocked) return;
   const d = getDead(); let ch = false;
   getLinks().forEach(l => { if(linkState(l) !== "active" && !(l.k in d)){ d[l.k] = 0; ch = true; } });
   const ks = Object.keys(d); while(ks.length > 40){ delete d[ks.shift()]; ch = true; }
@@ -2039,7 +2041,7 @@ function tellDead(){
     if(Date.now() - d[k] < 48 * 3600000 || Date.now() - (deadTried[k] || 0) < 60000) return;
     deadTried[k] = Date.now();
     fetch("https://ntfy.sh/", { method:"POST", body: JSON.stringify({ topic: deadTopic(id, k), message: DEAD_NOTE, priority:1, delay:"70h" }) })
-      .then(x => { if(x.ok){ const n = getDead(); n[k] = Date.now(); saveDead(n); } }).catch(() => {});
+      .then(x => { if(x.status === 403) notesBlocked = true; if(x.ok){ const n = getDead(); n[k] = Date.now(); saveDead(n); } }).catch(() => {});
   });
 }
 /* Second note, on topic tws-s-<host code>: which links are live. A link that is not in it (for example disabled and removed before dead links left notes)
@@ -2052,7 +2054,7 @@ async function liveHash(code, k){
 function liveTopic(id){ return shortId(id).replace("tws-", "tws-s-"); }
 let liveTried = 0, liveTriedSig = "";
 async function tellLive(){
-  const id = localStorage.getItem("tws_id"); if(!id) return;
+  const id = localStorage.getItem("tws_id"); if(!id || notesBlocked) return;
   const live = activeLinks(), sig = shortId(id) + live.map(l => l.k + (l.exp || 0)).sort().join();
   let last = {}; try{ last = JSON.parse(localStorage.getItem("tws_live") || "{}") || {}; }catch(e){}
   if(last.sig === sig && Date.now() - last.t < 48 * 3600000) return;
@@ -2061,6 +2063,7 @@ async function tellLive(){
   try{
     const t = Date.now(), o = {}; for(const l of live) o[await liveHash(shortId(id), l.k)] = l.exp || 0;
     const x = await fetch("https://ntfy.sh/", { method:"POST", body: JSON.stringify({ topic: liveTopic(id), message: JSON.stringify({ t, live:o }), priority:1, delay:"70h" }) });
+    if(x.status === 403) notesBlocked = true;
     if(x.ok) localStorage.setItem("tws_live", JSON.stringify({ sig, t }));
   }catch(e){}
 }
@@ -2168,6 +2171,8 @@ async function checkNewer(){
     sessionStorage.setItem("tws_upd", m[1]); location.reload();
   }catch(e){}
 }
+// New Android apps keep the page running at full speed while minimised (so calls still arrive) and tell it here when they come to the front or leave
+function nativeFront(on){ if(!hostStarted) return; if(on) hostBack(); else hiddenAt = Date.now(); }
 function hostToken(){           // same secret every time, so the call server hands the id back at once instead of saying "taken"
   let t = null; try{ t = localStorage.getItem("tws_tok"); if(!t){ t = randId().slice(4); localStorage.setItem("tws_tok", t); } }catch(e){}
   return t || undefined;
@@ -2693,6 +2698,10 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
       setTimeout(() => { fin(false); try{ ws.close(); }catch(x){} }, 9000);
     }catch(e){ fin(false); }
   }).then(ok => { sig.textContent = "1. Call server (signalling): " + (ok ? "OK" : "BLOCKED - calls cannot even start on this network"); sig.style.color = ok ? OK : BAD; return ok; });
+  const al = add("   Alerts to a sleeping phone (ntfy): checking...", WARN);
+  fetch("https://ntfy.sh/", { method:"POST", body: JSON.stringify({ topic:"tws-check-" + Math.random().toString(36).slice(2, 12), message:"check", priority:1 }) })
+    .then(x => { al.textContent = "   Alerts to a sleeping phone (ntfy): " + (x.ok ? "OK" : "REFUSED (" + x.status + ") - a sleeping phone does not ring"); al.style.color = x.ok ? OK : BAD; })
+    .catch(() => { al.textContent = "   Alerts to a sleeping phone (ntfy): BLOCKED - a sleeping phone does not ring"; al.style.color = BAD; });
   // 2. each ICE server on its own
   const list = (typeof STUN_SERVERS !== "undefined" ? STUN_SERVERS.concat(TURN_SERVERS) : []);
   add("2. Connection servers (STUN / TURN):");

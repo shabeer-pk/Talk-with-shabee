@@ -1,0 +1,49 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "keys": {
+      "$c": {
+        ".write": "!data.exists() && newData.exists()",
+        ".validate": "$c.matches(/^[a-z0-9]{10}$/) && newData.isString() && newData.val().matches(/^[a-z0-9]{20,40}$/)"
+      }
+    },
+    "proof": {
+      "$c": {
+        "$s": {
+          ".write": "$s === root.child('keys/' + $c).val()",
+          ".validate": "newData.val() === now"
+        }
+      }
+    },
+    "state": {
+      "$c": {
+        "$k": {
+          ".read": true,
+          ".write": "root.child('keys/' + $c).exists() && newData.parent().parent().parent().child('proof/' + $c + '/' + root.child('keys/' + $c).val()).val() === now",
+          ".validate": "$k.matches(/^[A-Za-z0-9_-]{1,40}$/) && newData.hasChildren(['s', 'e'])",
+          "s": { ".validate": "newData.val() === 'on' || newData.val() === 'off'" },
+          "e": { ".validate": "newData.isNumber()" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "alerts": {
+      "$c": {
+        ".read": "query.orderByKey && root.child('keys/' + $c).exists() && query.endAt === '~' + root.child('keys/' + $c).val()",
+        "$k": {
+          "$x": {
+            ".write": "newData.exists() && root.child('state/' + $c + '/' + $k + '/s').val() === 'on' && (root.child('state/' + $c + '/' + $k + '/e').val() === 0 || root.child('state/' + $c + '/' + $k + '/e').val() > now)",
+            ".validate": "($x === 'c' || $x === 'm') && newData.hasChildren(['n', 't'])",
+            "n": { ".validate": "newData.isString() && newData.val().length <= 30" },
+            "t": { ".validate": "newData.val() === now" },
+            "g": { ".validate": "newData.isBoolean()" },
+            "e": { ".validate": "newData.isBoolean()" },
+            "x": { ".validate": "newData.isString() && newData.val().length <= 500" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    }
+  }
+}

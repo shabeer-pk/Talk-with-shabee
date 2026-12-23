@@ -6,6 +6,6 @@ import android.content.Intent
 
 class CallActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == "decline") { Ringer.stop(context); Cfg.onDecline?.invoke() }
+        if (intent.action == "decline") { Ringer.stop(context); Cfg.decline() }
     }
 }

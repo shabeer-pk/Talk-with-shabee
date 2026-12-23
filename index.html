@@ -43,7 +43,7 @@ const OLD_HOST = "shabeer-pk.github.io", NEW_HOME = "https://call.kl10mallu.com/
     if(!fromOld) return;
     var m = JSON.parse(decodeURIComponent(raw)), links = [];
     try{ links = JSON.parse(localStorage.getItem("tws_links") || "[]"); }catch(e){}
-    var HOST = ["tws_id", "tws_links", "tws_topic", "tws_tok", "tws_dead", "tws_live"];           // these belong together, never mix two phones' sets
+    var HOST = ["tws_id", "tws_links", "tws_topic", "tws_tok", "tws_dead", "tws_live", "tws_box"];           // these belong together, never mix two phones' sets
     var takeHost = !!m.tws_id && !(localStorage.getItem("tws_id") && links.length);
     if(takeHost) HOST.forEach(function(k){ localStorage.removeItem(k); });
     Object.keys(m).forEach(function(k){
@@ -483,7 +483,7 @@ function applyTheme(k){
     <label class="chk" style="margin-top:6px"><input type="checkbox" id="chkTurn"><span>Relay server (TURN) for mobile data calls</span></label>
     <div class="note" id="turnNote" style="margin-top:0"></div>
     <div class="note">Links you already sent keep their old colour. Copy a link again to share the new colour.</div>
-    <div class="note">To get alerts while this page is closed, install the ntfy app and subscribe to<br><b id="topicBox"></b></div>
+    <div class="note">To be called while this page is closed, use the Android app.</div>
     </div></details>
     <a class="btn tint hide" id="btnApp" data-i="phone" href="https://github.com/shabeer-pk/Talk-with-shabee/releases/latest/download/TalkWithShebi.apk" style="margin-top:12px;text-decoration:none">Download Android app</a>
     <div class="note hide" id="appNote">Rings like a real phone call even when closed. After download, open the file and tap Install (allow "Install unknown apps" if asked).</div>
@@ -691,6 +691,19 @@ const iceReady = loadIce();
 /* ========================================== */
 
 const $ = id => document.getElementById(id);
+/* ================= CLOUD (Firebase Realtime Database, REST) =================
+   Wakes Shebi's phone when his page does not answer, and tells callers that a link is dead while he is offline. Access rules: firebase-rules.json.
+   keys/<host code>          the host's secret: written once, never readable
+   state/<host code>/<key>   { s:"on"|"off", e:expiry } of one link; readable only by somebody who knows that key. "_" is there once the host has written its links
+   alerts/<host code>/<key>  c = call, m = message; accepted only for a live link, readable only with the host's secret */
+const CLOUD = "https://talk-with-shebee-default-rtdb.asia-southeast1.firebasedatabase.app/", NOW = { ".sv":"timestamp" };
+function cloud(path, method, body){ return fetch(CLOUD + path, method ? { method, body: JSON.stringify(body) } : { cache:"no-store" }); }
+function hostCode(id){ return shortId(id).slice(4); }
+function cleanKey(k){ return String(k || "x").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40); }
+function hostSecret(){
+  let b = null; try{ b = localStorage.getItem("tws_box"); if(!b){ b = Array.from(crypto.getRandomValues(new Uint8Array(24)), x => (x % 36).toString(36)).join(""); localStorage.setItem("tws_box", b); } }catch(e){}
+  return b;
+}
 /* ---------- icons (inline, stroke style) ---------- */
 const svg = p => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
 const PHONE = '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>';
@@ -951,18 +964,16 @@ async function showCallNotification(who){
   }catch(e){}
 }
 async function clearCallNotification(){
-  try{ if(typeof ringK === "string" && ringK) clearHostAlert(ringK); }catch(e){}
   try{ if(window.TwsNative && TwsNative.stopRing) TwsNative.stopRing(); }catch(e){}
   try{ const reg = await navigator.serviceWorker.getRegistration(); if(reg){ (await reg.getNotifications({ tag:"tws-call" })).forEach(n => n.close()); } }catch(e){}
 }
 
 /* Host: ring for an incoming call. While the app is minimised the page still gets the call and tells the caller "ringing", but its own sound and
-   screen are not noticed. So then the phone itself must ring: the app does it (TwsNative.ring), or, in older apps and browsers, an alert to our own topic. */
+   screen are not noticed. So then the phone itself must ring (TwsNative.ring). */
 function isAway(){ try{ if(window.TwsNative && TwsNative.isFront) return !TwsNative.isFront(); }catch(e){} return document.hidden; }
-function ringHost(who, k, title){
+function ringHost(who, title){
   if(isAway() && window.TwsNative && TwsNative.ring){ try{ TwsNative.ring(title); return; }catch(e){} }
   startRingtone(); showCallNotification(who);
-  if(isAway()) notifyHost(hostTopic(), who, /^Group/.test(who), k);
 }
 
 /* ---------- call UI helpers ---------- */
@@ -1720,7 +1731,7 @@ function hostGroupJoin(dc, name, k, pin, did){
 }
 function hostGroupRing(who){
   incomingActive = true;
-  setSub((who || "Someone") + " is calling (group)…"); ring(true); show("vIncoming"); ringHost("Group call: " + (who || "someone"), ringK, (who || "Someone") + " wants to join the group call");
+  setSub((who || "Someone") + " is calling (group)…"); ring(true); show("vIncoming"); ringHost("Group call: " + (who || "someone"), (who || "Someone") + " wants to join the group call");
   $("btnAnswer").onclick = async () => {
     stopRingtone(); clearCallNotification();
     G.local = await getMic(); if(G.local){ G.local.getVideoTracks().forEach(t => { G.local.removeTrack(t); t.stop(); }); }
@@ -1803,6 +1814,7 @@ function guestGroupSetup(roomId){
   $("btnCancel").onclick = () => { clearMyAlert(); gGuestEnd("Cancelled."); };
   $("btnCall").onclick = async () => {
     if(needPin()) return;
+    checkDead();                                       // the page may have been open for a while
     goFull();
     G.myName = ($("gName").value || "Guest").trim().slice(0, 20) || "Guest";
     try{ localStorage.setItem("tws_name", G.myName); }catch(e){}
@@ -1812,10 +1824,9 @@ function guestGroupSetup(roomId){
     if(linkDead){ gGuestEnd(""); showDead(); return; }
     gCancelled = false; G.isHost = false;
     setSub("Joining…"); ring(true);
-    const topic = new URLSearchParams(location.search).get("n");
     gAcked = false;
-    setTimeout(() => { if(!gCancelled && !gAcked && !G.live) notifyHost(topic, G.myName, true); }, 3000);
-    gAgain = setTimeout(() => { if(!gCancelled && !G.live) notifyHost(topic, G.myName, true); }, 20000);
+    setTimeout(() => { if(!gCancelled && !gAcked && !G.live) notifyHost(G.myName, true); }, 3000);
+    gAgain = setTimeout(() => { if(!gCancelled && !gAcked && !G.live) notifyHost(G.myName, true); }, 20000);
     $("btnCall").classList.add("hide"); gFields(false); $("btnCancel").classList.remove("hide");
 
     G.room = roomId; gConnect(roomId);
@@ -1923,10 +1934,9 @@ $("chatClose").onclick = closeChat;
 $("chatEmoji").onclick = () => $("emojiGrid").classList.toggle("hide");
 $("chatForm").onsubmit = e => { e.preventDefault(); sendChat($("chatInput").value); $("chatInput").value = ""; };
 
-/* ---- leave a message (works when Shebi is offline; arrives as an ntfy alert) ---- */
+/* ---- leave a message (works when Shebi is offline: kept in the cloud, and the Android app shows it) ---- */
 function setupLeaveMessage(){
-  const topic = new URLSearchParams(location.search).get("n");
-  if(!topic) return;
+  if(!linkKey) return;
   $("btnMsgToggle").classList.remove("hide");
   $("btnMsgToggle").onclick = () => $("msgBox").classList.toggle("hide");
   $("msgName").value = localStorage.getItem("tws_name") || "";
@@ -1935,8 +1945,7 @@ function setupLeaveMessage(){
     if(!text){ $("msgStatus").textContent = "Write a message first."; return; }
     $("btnMsgSend").disabled = true; $("msgStatus").textContent = "Sending…";
     try{
-      const r = await fetch("https://ntfy.sh/", { method:"POST", headers:{ "Content-Type":"application/json" },
-        body: JSON.stringify({ topic, title:"Message from " + name, message:text, priority:4, tags:["speech_balloon"], click: location.origin + location.pathname }) });
+      const r = await cloud("alerts/" + hostCode(room) + "/" + cleanKey(linkKey) + "/m.json", "PUT", { n:name, x:text, t:NOW });
       if(!r.ok) throw new Error("http " + r.status);
       $("msgStatus").textContent = "Message sent. " + HOST_NAME + " will see it on their phone."; $("msgText").value = "";
       try{ localStorage.setItem("tws_name", name); }catch(e){}
@@ -2018,53 +2027,46 @@ let ringK = "", ringLabel = "", curHist = null, lastSig = "", deferredInstall = 
 function getLinks(){ try{ const a = JSON.parse(localStorage.getItem("tws_links") || "[]"); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
 function saveLinks(a){ try{ localStorage.setItem("tws_links", JSON.stringify(a.slice(0, 30))); }catch(e){} nativeLinks(); }
 function nativeLinks(){
-  try{ if(window.TwsNative && TwsNative.setLinks) TwsNative.setLinks(JSON.stringify(getLinks().filter(l => !l.off && !l.used).map(l => ({ k:ntfySeq(l.k).slice(2), exp:l.exp || 0 })))); }catch(e){}
+  try{ if(window.TwsNative && TwsNative.setLinks) TwsNative.setLinks(JSON.stringify(getLinks().filter(l => !l.off && !l.used).map(l => ({ k:cleanKey(l.k), exp:l.exp || 0 })))); }catch(e){}
 }
 function linkState(l){ if(l.off) return "disabled"; if(l.used) return "used"; if(l.exp && Date.now() > l.exp) return "expired"; return "active"; }
 function activeLinks(){ return getLinks().filter(l => linkState(l) === "active"); }
 function findLink(k){ return k ? getLinks().find(l => l.k === k) : null; }
-/* A caller must be told when a link is dead, also while this phone is offline. There is no server, so each dead link leaves a note on its own
-   ntfy topic: scheduled 70 h ahead, it can be read (sched=1) from now until 12 h after that. Renewed every 2 days while the app is in use. */
-let notesBlocked = false;        // ntfy.sh refuses posts from web pages (seen 2026-12-22): try once per page load, not every minute
-const DEAD_NOTE = "link-off", deadTried = {};
-function getDead(){ try{ return JSON.parse(localStorage.getItem("tws_dead") || "{}") || {}; }catch(e){ return {}; } }      // { key: time of the last note }
-function saveDead(d){ try{ localStorage.setItem("tws_dead", JSON.stringify(d)); }catch(e){} }
-function deadTopic(id, k){ return shortId(id).replace("tws-", "tws-s-") + "-" + ntfySeq(k).slice(2); }
+/* Callers must learn that a link is dead, also while this phone is offline: the state of every link is kept in the cloud and sent again after each change. */
+function getDead(){ try{ return JSON.parse(localStorage.getItem("tws_dead") || "{}") || {}; }catch(e){ return {}; } }      // keys of dead links, also those removed from the list
 function isDead(k){ const L = findLink(k); return L ? linkState(L) !== "active" : k in getDead(); }
-function tellDead(){
-  const id = localStorage.getItem("tws_id"); if(!id || notesBlocked) return;
-  const d = getDead(); let ch = false;
-  getLinks().forEach(l => { if(linkState(l) !== "active" && !(l.k in d)){ d[l.k] = 0; ch = true; } });
-  const ks = Object.keys(d); while(ks.length > 40){ delete d[ks.shift()]; ch = true; }
-  if(ch) saveDead(d);
-  ks.forEach(k => {
-    if(Date.now() - d[k] < 48 * 3600000 || Date.now() - (deadTried[k] || 0) < 60000) return;
-    deadTried[k] = Date.now();
-    fetch("https://ntfy.sh/", { method:"POST", body: JSON.stringify({ topic: deadTopic(id, k), message: DEAD_NOTE, priority:1, delay:"70h" }) })
-      .then(x => { if(x.status === 403) notesBlocked = true; if(x.ok){ const n = getDead(); n[k] = Date.now(); saveDead(n); } }).catch(() => {});
-  });
-}
-/* Second note, on topic tws-s-<host code>: which links are live. A link that is not in it (for example disabled and removed before dead links left notes)
-   is dead too. Keys are only given as a short, slow hash, so nobody can read a live key out of it. */
-async function liveHash(code, k){
-  const enc = new TextEncoder(), key = await crypto.subtle.importKey("raw", enc.encode(k), "PBKDF2", false, ["deriveBits"]);
-  const b = new Uint8Array(await crypto.subtle.deriveBits({ name:"PBKDF2", salt: enc.encode("tws-live-" + code), iterations:50000, hash:"SHA-256" }, key, 256));
-  return Array.from(b.slice(0, 3), x => x.toString(16).padStart(2, "0")).join("").slice(0, 5);
-}
-function liveTopic(id){ return shortId(id).replace("tws-", "tws-s-"); }
-let liveTried = 0, liveTriedSig = "";
-async function tellLive(){
-  const id = localStorage.getItem("tws_id"); if(!id || notesBlocked) return;
-  const live = activeLinks(), sig = shortId(id) + live.map(l => l.k + (l.exp || 0)).sort().join();
-  let last = {}; try{ last = JSON.parse(localStorage.getItem("tws_live") || "{}") || {}; }catch(e){}
-  if(last.sig === sig && Date.now() - last.t < 48 * 3600000) return;
-  if(liveTriedSig === sig && Date.now() - liveTried < 60000) return;
-  liveTried = Date.now(); liveTriedSig = sig;
+let syncing = false, syncTried = 0, syncTriedSig = "";
+async function syncLinks(){
+  const id = localStorage.getItem("tws_id"), code = hostCode(id), box = hostSecret(); if(!id || !box || !/^[a-z0-9]{10}$/.test(code)) return;
+  const d = getDead(), st = {}; let ch = false;
+  getLinks().forEach(l => { if(linkState(l) !== "active" && !(l.k in d)){ d[l.k] = 1; ch = true; } });
+  const ks = Object.keys(d); while(ks.length > 60){ delete d[ks.shift()]; ch = true; }
+  if(ch){ try{ localStorage.setItem("tws_dead", JSON.stringify(d)); }catch(e){} }
+  ks.forEach(k => { st[cleanKey(k)] = { s:"off", e:0 }; });
+  activeLinks().forEach(l => { st[cleanKey(l.k)] = { s:"on", e:l.exp || 0 }; });
+  const sig = code + JSON.stringify(st);
+  if(syncing || localStorage.getItem("tws_live") === sig || (syncTriedSig === sig && Date.now() - syncTried < 30000)) return;
+  syncing = true; syncTried = Date.now(); syncTriedSig = sig; let ok = false;
   try{
-    const t = Date.now(), o = {}; for(const l of live) o[await liveHash(shortId(id), l.k)] = l.exp || 0;
-    const x = await fetch("https://ntfy.sh/", { method:"POST", body: JSON.stringify({ topic: liveTopic(id), message: JSON.stringify({ t, live:o }), priority:1, delay:"70h" }) });
-    if(x.status === 403) notesBlocked = true;
-    if(x.ok) localStorage.setItem("tws_live", JSON.stringify({ sig, t }));
+    await cloud("keys/" + code + ".json", "PUT", box);                  // refused when it is already there: fine
+    const up = { ["proof/" + code + "/" + box]: NOW, ["state/" + code + "/_"]: { s:"on", e:0 } };
+    Object.keys(st).forEach(k => { up["state/" + code + "/" + k] = st[k]; });
+    ok = (await cloud(".json", "PATCH", up)).ok;
+    if(ok) localStorage.setItem("tws_live", sig);
+  }catch(e){}
+  syncing = false; if(ok) syncLinks();                                  // something may have changed meanwhile
+}
+// messages callers left: put them in the history
+async function readMessages(){
+  const id = localStorage.getItem("tws_id"), box = hostSecret(); if(!id || !box || !localStorage.getItem("tws_live")) return;
+  try{
+    const x = await cloud("alerts/" + hostCode(id) + ".json?orderBy=%22%24key%22&endAt=%22~" + box + "%22"); if(!x.ok) return;
+    const a = await x.json() || {}, seen = +localStorage.getItem("tws_msgt") || 0;
+    const got = Object.keys(a).filter(k => a[k].m && a[k].m.t > seen).map(k => ({ k, m:a[k].m })).sort((p, q) => p.m.t - q.m.t);
+    if(!got.length) return;
+    localStorage.setItem("tws_msgt", got[got.length - 1].m.t);
+    got.forEach(o => { const L = getLinks().find(l => cleanKey(l.k) === o.k); histAdd({ t:o.m.t, r:"message", name:o.m.n, text:o.m.x || "", link:L ? L.label : "" }); });
+    toast("New message from " + got[got.length - 1].m.n + ". See Call history.", 7000);
   }catch(e){}
 }
 function listening(){ return getLinks().length > 0 || Object.keys(getDead()).length > 0; }      // stay reachable for dead links too, to answer "not active"
@@ -2076,8 +2078,6 @@ function fmtD(sec){ sec = Math.max(0, sec | 0); return String(Math.floor(sec/60)
 /* The host answers on a short code: the first 10 characters of this phone's id. Links sent earlier carry the long id,
    and the page shortens it the same way, so they reach the same place. */
 function shortId(id){ return String(id || "").slice(0, 14); }                      // "tws-" + 10
-function hostTopic(){ return shortId(localStorage.getItem("tws_id")).replace("tws-", "tws-n-"); }
-function hostTopics(){ const t = hostTopic(), old = localStorage.getItem("tws_topic"); return old && old !== t ? [t, old] : [t]; }   // alerts from links sent earlier use the old topic
 function newKey(){ const A = "abcdefghijklmnopqrstuvwxyz0123456789"; let o = ""; while(o.length < 6){ const b = crypto.getRandomValues(new Uint8Array(1))[0]; if(b < 252) o += A[b % 36]; } return o; }
 function linkUrl(l){
   const col = curTheme === "spatial" ? "" : (isCustom(curTheme) ? curTheme : curTheme.charAt(0)), fl = (l.type === "group" ? "G" : "") + (l.pin ? "P" : "");
@@ -2129,7 +2129,7 @@ function renderLinks(force){
 // after any change to the links: refresh the list, and start or stop listening for calls
 function afterLinksChanged(){ renderLinks(true); syncPeer(); }
 function syncPeer(){
-  tellDead(); tellLive();
+  syncLinks();
   if(activeLinks().length){ linkActive = true; if((!peer || peer.destroyed) && !creating) createLink(); return; }
   linkActive = false;
   if(busy()) return;                                   // never cut a live call because a link was disabled
@@ -2155,7 +2155,7 @@ function hostBack(){            // this page is in front (again)
   claimPage();
   // after a while in the background the line to the call server is often dead without the page being told: open a fresh one
   if(mineAlready && away > 4000 && !busy() && peer && peer.open && !peer.destroyed){ try{ peer.disconnect(); }catch(e){} }
-  hostWatchdog(); checkNewer();
+  hostWatchdog(); checkNewer(); readMessages();
 }
 /* The app can stay open for days, so a new version must be picked up without the person closing it: compare with the server and reload when idle.
    In a browser a reload would lock the ring sound again, so there it only happens while the sound is not switched on. */
@@ -2181,7 +2181,7 @@ function hostWatchdog(){
   if(!ownsPage()){ standDown(); return; }
   if(creating && Date.now() - creatingAt > 12000){ creating = false; if(peer && !peer.open && !busy()){ const p = peer; peer = null; try{ p.destroy(); }catch(e){} } }   // no answer from the call server: start over
   renderLinks();
-  tellDead(); tellLive();
+  syncLinks();
   const act = activeLinks().length > 0;
   if(!act && linkActive) syncPeer();                   // the last link just expired
   linkActive = act;
@@ -2194,7 +2194,7 @@ function hostWatchdog(){
 function histAdd(e){
   try{
     const a = JSON.parse(localStorage.getItem("tws_hist") || "[]");
-    a.unshift({ t:e.t || Date.now(), name:e.name || "Guest", link:e.link || "", kind:e.kind || "call", dur:e.dur || 0, r:e.r });
+    a.unshift({ t:e.t || Date.now(), name:e.name || "Guest", link:e.link || "", kind:e.kind || "call", dur:e.dur || 0, r:e.r, text:e.text || undefined });
     localStorage.setItem("tws_hist", JSON.stringify(a.slice(0, 60)));
   }catch(x){}
 }
@@ -2207,9 +2207,9 @@ function showHistory(){
     const left = document.createElement("div");
     const nm = document.createElement("b"); nm.textContent = (e.kind === "group" ? "Group: " : "") + e.name;
     const sm = document.createElement("small"); sm.textContent = e.link ? "Link: " + e.link : "";
-    left.append(nm); if(e.link) left.append(sm);
+    left.append(nm); if(e.text){ const tx = document.createElement("div"); tx.textContent = e.text; left.append(tx); } if(e.link) left.append(sm);
     const right = document.createElement("div"); right.className = "hr";
-    const st = document.createElement("em"); st.className = e.r === "missed" ? "miss" : ""; st.textContent = e.r === "answered" ? "Answered, " + fmtD(e.dur) : (e.r === "missed" ? "Missed" : "Declined");
+    const st = document.createElement("em"); st.className = e.r === "missed" ? "miss" : ""; st.textContent = e.r === "answered" ? "Answered, " + fmtD(e.dur) : (e.r === "missed" ? "Missed" : e.r === "message" ? "Message" : "Declined");
     const tm = document.createElement("div"); tm.textContent = fmtT(e.t);
     right.append(st, tm); row.append(left, right); box.appendChild(row);
   });
@@ -2318,7 +2318,7 @@ function hostStart(){
     $("inPin").value = "";
     const a = getLinks(); a.unshift(l); saveLinks(a);
     enableAlerts();                                    // user tap: unlock ring sound + ask notification permission
-    renderLinks(true); linkActive = true; tellLive();
+    renderLinks(true); linkActive = true; syncLinks();
     if(peer && !peer.destroyed && peer.open){ setSub("Waiting for a call…"); show("vShare"); }
     else{ setSub("Connecting…"); show("vShare"); createLink(); }
   };
@@ -2333,7 +2333,7 @@ function hostStart(){
 
   if(activeLinks().length){ renderLinks(true); setSub("Connecting…"); show("vShare"); createLink(); }
   else{ renderLinks(true); syncPeer(); }
-  tellDead(); tellLive();
+  syncLinks(); setTimeout(readMessages, 1500);
   setInterval(hostWatchdog, 10000); setInterval(checkNewer, 1800000);
   document.addEventListener("visibilitychange", () => { if(document.hidden) hiddenAt = Date.now(); else hostBack(); });
   window.addEventListener("focus", () => { if(!ownsPage()) hostBack(); });
@@ -2357,13 +2357,12 @@ async function createLink(){
   await iceReady;
   const id = localStorage.getItem("tws_id") || randId();
   localStorage.setItem("tws_id", id);
-  try{ if(window.TwsNative) TwsNative.setTopic(hostTopics().join(",")); }catch(e){}   // the Android app listens for calls on these topics (ntfy takes a comma list)
+  try{ if(window.TwsNative && TwsNative.setBox) TwsNative.setBox(hostCode(id), hostSecret()); }catch(e){}   // the Android app listens for call alerts there
   nativeLinks();
   const p = newPeer(shortId(id), hostToken()); peer = p;
 
   p.on("open", () => {
     creating = false;
-    $("topicBox").textContent = hostTopics().join(" , ");
     renderLinks(true);
     $("btnAlerts").classList.toggle("hide", alertsReady);
     if(!busy() && $("vCreate").classList.contains("hide") && $("vHist").classList.contains("hide")){ setSub(idleText()); show("vShare"); }
@@ -2404,7 +2403,7 @@ async function createLink(){
     curIncoming = incoming; tellGuest(incoming.peer, "ringing");
     remoteId = incoming.peer; incomingActive = true;
     callerName = String(md.name || "Guest").slice(0, 20); ringK = L.k; ringLabel = L.label;
-    setSub(callerName + " is calling…"); ring(true); show("vIncoming"); ringHost(callerName, ringK, callerName + " is calling");
+    setSub(callerName + " is calling…"); ring(true); show("vIncoming"); ringHost(callerName, callerName + " is calling");
     const done = () => { incomingActive = false; stopRingtone(); ring(false); clearCallNotification(); };
     $("btnAnswer").onclick = async () => {
       stopRingtone(); clearCallNotification();
@@ -2486,7 +2485,7 @@ async function directCall(){
   }catch(e){}
 }
 /* ---- dead link: say so at once instead of "Calling…" ---- */
-let linkDead = false, linkDoubt = false;       // doubt: not in the host's list of live links; dead if the host does not answer either
+let linkDead = false, linkDoubt = false;       // doubt: the host has written its links, but not this one; dead if the host does not answer either
 function deadKey(){ return shortId(room) + linkKey; }
 function deadList(){ try{ const a = JSON.parse(localStorage.getItem("tws_off") || "[]"); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
 function showDead(forGood){
@@ -2495,7 +2494,7 @@ function showDead(forGood){
   $("title").textContent = "Link not available";
   setSub("This call link is no longer active. Ask " + HOST_NAME + " for a new one."); show("vDead");
 }
-// the host's note says this link is dead: stop whatever is going on, except a call that is already connected
+// the cloud says this link is dead: stop whatever is going on, except a call that is already connected
 function linkOff(){
   if((call && call._streamed) || rejoining || G.live) return;
   linkDead = true;
@@ -2507,18 +2506,10 @@ let offReady = Promise.resolve();
 function checkDead(){
   if(!linkKey) return;
   if(deadList().includes(deadKey())){ linkOff(); return; }
-  const look = fetch("https://ntfy.sh/" + deadTopic(room, linkKey) + "," + liveTopic(room) + "/json?poll=1&since=all&sched=1").then(x => x.ok ? x.text() : "").then(async t => {
-    let list = null;
-    for(const l of t.split("\n")){
-      try{
-        const m = JSON.parse(l); if(m.event !== "message") continue;
-        if(m.topic === deadTopic(room, linkKey)){ if(m.message === DEAD_NOTE){ linkOff(); return; } }
-        else{ const o = JSON.parse(m.message); if(o.live && (!list || o.t > list.t)) list = o; }
-      }catch(e){}
-    }
-    if(!list) return;
-    const exp = list.live[await liveHash(shortId(room), linkKey)];
-    linkDoubt = exp === undefined || (exp > 0 && Date.now() > exp);
+  const at = "state/" + hostCode(room) + "/", get = p => cloud(at + p + ".json").then(x => { if(!x.ok) throw new Error("http " + x.status); return x.json(); });
+  const look = Promise.all([get(cleanKey(linkKey)), get("_")]).then(([v, host]) => {
+    if(v && (v.s === "off" || (v.e > 0 && Date.now() > v.e))) linkOff();
+    else linkDoubt = !v && !!host;
   }).catch(() => {});
   offReady = Promise.race([look, new Promise(ok => setTimeout(ok, 2500))]);      // never hold up a call for long
 }
@@ -2537,23 +2528,13 @@ function guestGaveUp(){
   }catch(e){}
   clearMyAlert();
 }
-function clearMyAlert(){
-  try{ const t = new URLSearchParams(location.search).get("n"); if(t) fetch("https://ntfy.sh/" + encodeURIComponent(t) + "/" + ntfySeq(linkKey) + "/clear", { method:"PUT" }); }catch(e){}
-}
-function ntfySeq(k){ return "c-" + String(k || "x").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40); }
-function notifyHost(topic, name, group, key){      // key: given when the host alerts itself
-  if(!topic) return;
-  const who = (name || "").trim() || "Someone";
-  try{
-    fetch("https://ntfy.sh/", { method:"POST", body: JSON.stringify({
-      topic, title: "\ud83d\udcde " + who + (group && !key ? " wants to join the group call" : " is calling"),
-      message: "Tap to open Talk with Shebi and answer.", priority:5, tags:["phone"],
-      click: location.origin + location.pathname, sequence_id: ntfySeq(key || linkKey) }) });
-  }catch(e){}
-}
-// the host answered, declined or the caller gave up: dismiss that alert (and its repeating sound) on the phone
-function clearHostAlert(k){
-  try{ if(k) hostTopics().forEach(t => fetch("https://ntfy.sh/" + encodeURIComponent(t) + "/" + ntfySeq(k) + "/clear", { method:"PUT" }).catch(()=>{})); }catch(e){}
+function clearMyAlert(){ if(alerted){ alerted = false; sendAlert({ n:alertName, e:true, t:NOW }).catch(() => {}); } }
+let alerted = false, alertName = "";
+function sendAlert(o){ return cloud("alerts/" + hostCode(room) + "/" + cleanKey(linkKey) + "/c.json", "PUT", o); }
+// Shebi's page did not answer: make his phone ring
+function notifyHost(name, group){
+  alertName = (name || "").trim().slice(0, 30) || "Someone"; alerted = true;
+  sendAlert({ n:alertName, g:!!group, t:NOW }).then(x => { if(x.status === 401) checkDead(); }).catch(() => {});      // refused: the link was probably just disabled
 }
 // a short message from the host: link disabled / expired, call declined, host busy
 function guestNotice(m){
@@ -2592,6 +2573,7 @@ function guestSetup(roomId){
 
   $("btnCall").onclick = async () => {
     if(needPin()) return;
+    checkDead();                                       // the page may have been open for a while
     goFull();
     myGuestName = ($("gName").value || "").trim().slice(0, 20) || "Guest";
     try{ localStorage.setItem("tws_name", myGuestName); }catch(e){}
@@ -2601,10 +2583,9 @@ function guestSetup(roomId){
     if(linkDead){ cleanupCall(afterGuestCall, ""); showDead(); return; }
     gCancelled = false;
     setSub("Calling " + HOST_NAME + "…"); ring(true);
-    const topic = new URLSearchParams(location.search).get("n");
     // if Shebi's page is open it answers within a moment ("ringing", or "link not active"); only wake his phone if it didn't
-    setTimeout(() => { if(!gCancelled && !gAcked && !(call && call._streamed)) notifyHost(topic, myGuestName); }, 3000);
-    gAgain = setTimeout(() => { if(!gCancelled && $("stage").classList.contains("hide")) notifyHost(topic, myGuestName); }, 20000);
+    setTimeout(() => { if(!gCancelled && !gAcked && !(call && call._streamed)) notifyHost(myGuestName); }, 3000);
+    gAgain = setTimeout(() => { if(!gCancelled && !gAcked && $("stage").classList.contains("hide")) notifyHost(myGuestName); }, 20000);
     $("btnCall").classList.add("hide"); gFields(false); $("btnCancel").classList.remove("hide");
 
     peer = newPeer(); remoteId = roomId;
@@ -2698,10 +2679,9 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
       setTimeout(() => { fin(false); try{ ws.close(); }catch(x){} }, 9000);
     }catch(e){ fin(false); }
   }).then(ok => { sig.textContent = "1. Call server (signalling): " + (ok ? "OK" : "BLOCKED - calls cannot even start on this network"); sig.style.color = ok ? OK : BAD; return ok; });
-  const al = add("   Alerts to a sleeping phone (ntfy): checking...", WARN);
-  fetch("https://ntfy.sh/", { method:"POST", body: JSON.stringify({ topic:"tws-check-" + Math.random().toString(36).slice(2, 12), message:"check", priority:1 }) })
-    .then(x => { al.textContent = "   Alerts to a sleeping phone (ntfy): " + (x.ok ? "OK" : "REFUSED (" + x.status + ") - a sleeping phone does not ring"); al.style.color = x.ok ? OK : BAD; })
-    .catch(() => { al.textContent = "   Alerts to a sleeping phone (ntfy): BLOCKED - a sleeping phone does not ring"; al.style.color = BAD; });
+  const al = add("   Alerts to a sleeping phone (cloud): checking...", WARN);
+  cloud("state/test/_.json").then(x => { al.textContent = "   Alerts to a sleeping phone (cloud): " + (x.ok ? "OK" : "REFUSED (" + x.status + ")"); al.style.color = x.ok ? OK : BAD; })
+    .catch(() => { al.textContent = "   Alerts to a sleeping phone (cloud): BLOCKED - a sleeping phone does not ring"; al.style.color = BAD; });
   // 2. each ICE server on its own
   const list = (typeof STUN_SERVERS !== "undefined" ? STUN_SERVERS.concat(TURN_SERVERS) : []);
   add("2. Connection servers (STUN / TURN):");
@@ -2730,7 +2710,7 @@ window.addEventListener("beforeunload", () => { if(peer) try{peer.destroy();}cat
   });
 })();
 </script>
-<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.22 · 22 Dec 2026</div>
+<div id="appVer" style="position:fixed;left:0;right:0;bottom:6px;text-align:center;font:11px system-ui,sans-serif;color:rgba(255,255,255,.45);pointer-events:none;z-index:5">Talk with Shebi v1.23 · 23 Dec 2026</div>
 <style>body:has(#stage:not(.hide)) #appVer, body:has(#gstage:not(.hide)) #appVer { display:none; }</style>
 </body>
 </html>

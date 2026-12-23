@@ -36,14 +36,14 @@ To get an installable file for other phones: **Build > Build Bundle(s) / APK(s) 
 
 1. Open the app. Allow Microphone, Camera and Notifications.
 2. Allow "Unrestricted" battery use and "Full-screen notifications" when the next screens appear (they make the ring reliable).
-3. Create (or already have) your links in the app. The app now listens for calls on your private alert topic.
-4. Remove the old **ntfy** app subscription for this topic, otherwise you hear two alerts.
+3. Create (or already have) your links in the app. The app now listens for call alerts for your links.
+4. If the **ntfy** app is still installed from the old setup, it is no longer needed.
 5. On Xiaomi phones also turn on **Autostart** for Talk with Shebi (Settings > Apps > Manage apps > Talk with Shebi).
 
 ## How it fits together
 
 * `MainActivity` – shows the web app in a WebView, grants microphone/camera to the page, picture-in-picture, and exposes `window.TwsNative` to the page.
-* `ListenerService` – foreground service that keeps a streaming connection to `https://ntfy.sh/<your topic>/json`. A message means someone is calling.
+* `ListenerService` – foreground service that keeps a streaming connection to this host's call alerts in the Firebase Realtime Database (see "Cloud" in `PROJECT_NOTES.md`).
 * `Ringer`, `Notif`, `IncomingCallActivity` – ring sound, vibration, notification, full-screen call screen (Answer / Decline).
 * `CallService` – foreground service while a call is on, so Android keeps the microphone and network alive in the background.
 * `AudioRoutes` – speaker / earpiece / wired / Bluetooth.

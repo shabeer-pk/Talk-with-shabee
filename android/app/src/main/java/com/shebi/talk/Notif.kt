@@ -19,6 +19,8 @@ object Notif {
     const val ID_CALL = 2
     const val ID_ONGOING = 3
     const val ID_MISSED = 4
+    const val ID_MESSAGE = 5
+    const val CH_MESSAGE = "message"
 
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
@@ -37,6 +39,7 @@ object Notif {
             setShowBadge(false)
         })
         nm.createNotificationChannel(NotificationChannel(CH_MISSED, "Missed calls", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CH_MESSAGE, "Messages", NotificationManager.IMPORTANCE_HIGH))
     }
 
     private fun openApp(ctx: Context, code: Int): PendingIntent =
@@ -101,6 +104,20 @@ object Notif {
             .setContentIntent(openApp(ctx, 12))
             .build()
         try { NotificationManagerCompat.from(ctx).notify(ID_MISSED, n) } catch (e: SecurityException) { }
+    }
+
+    /** a caller left a message */
+    @SuppressLint("MissingPermission")
+    fun message(ctx: Context, from: String, text: String) {
+        val n = NotificationCompat.Builder(ctx, CH_MESSAGE)
+            .setSmallIcon(R.drawable.ic_stat_call)
+            .setContentTitle("Message from $from")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(openApp(ctx, 13))
+            .build()
+        try { NotificationManagerCompat.from(ctx).notify(from, ID_MESSAGE, n) } catch (e: SecurityException) { }
     }
 
     fun cancel(ctx: Context, id: Int) { NotificationManagerCompat.from(ctx).cancel(id) }

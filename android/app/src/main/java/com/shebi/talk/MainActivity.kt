@@ -213,8 +213,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startListenerIfReady() {
-        val topic = prefs.getString(Cfg.KEY_TOPIC, "") ?: ""
-        if (topic.isNotEmpty()) {
+        val code = prefs.getString(Cfg.KEY_CODE, "") ?: ""
+        if (code.isNotEmpty()) {
             try { ContextCompat.startForegroundService(this, Intent(this, ListenerService::class.java)) } catch (e: Exception) { }
         }
     }
@@ -259,9 +259,12 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun stopRing() { Ringer.stop(this@MainActivity) }
         @JavascriptInterface fun setLinks(json: String) { prefs.edit().putString(Cfg.KEY_LINKS, json).apply() }
 
-        @JavascriptInterface fun setTopic(topic: String) {
-            if (topic.isBlank() || topic == prefs.getString(Cfg.KEY_TOPIC, "")) { runOnUiThread { startListenerIfReady() }; return }
-            prefs.edit().putString(Cfg.KEY_TOPIC, topic).putLong(Cfg.KEY_SINCE, System.currentTimeMillis() / 1000).apply()
+        /** where this phone's call alerts arrive, and the secret that lets it read them */
+        @JavascriptInterface fun setBox(code: String, secret: String) {
+            if (!code.matches(Regex("[a-z0-9]{10}")) || !secret.matches(Regex("[a-z0-9]{20,40}"))) return
+            if (code != prefs.getString(Cfg.KEY_CODE, "") || secret != prefs.getString(Cfg.KEY_SECRET, "")) {
+                prefs.edit().putString(Cfg.KEY_CODE, code).putString(Cfg.KEY_SECRET, secret).apply()
+            }
             runOnUiThread { startListenerIfReady() }
         }
 

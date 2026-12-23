@@ -41,7 +41,7 @@ class IncomingCallActivity : Activity() {
         root.addView(android.view.View(this), LinearLayout.LayoutParams(0, 0, 1f))
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        row.addView(button("Decline", "#E5484D") { Ringer.stop(this); Cfg.onDecline?.invoke(); finish() })
+        row.addView(button("Decline", "#E5484D") { Ringer.stop(this); Cfg.decline(); finish() })
         row.addView(android.view.View(this), LinearLayout.LayoutParams(dp(40), 1))
         row.addView(button("Answer", "#2BB673") { answer() })
         root.addView(row)

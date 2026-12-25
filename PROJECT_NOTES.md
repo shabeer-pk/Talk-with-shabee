@@ -3,12 +3,12 @@
 Free link-based calling app (admin password for the owner, callers need no login, no server cost). Owner: Shabeer PK.
 
 ## Where things are
-- Live site: https://call.kl10mallu.com/ (Vercel). The old address https://shabeer-pk.github.io/Talk-with-shabee/ (GitHub Pages, main branch) stays on and forwards; see Address
+- Live site: https://call.kl10mallu.com/ (Vercel). The old address https://shabeer-pk.github.io/Talk-with-shabee/ (GitHub Pages) forwards only while the repo is public; see Address
 - Repo: https://github.com/shabeer-pk/Talk-with-shabee
 - Web app: `index.html` (single file) + `sw.js`, `manifest.webmanifest`, icons
 - Android app: `android/` (Kotlin WebView + call alert listener). Not on Play Store (owner's choice): CI builds a signed APK
   and publishes it on GitHub Releases (tag `android-v<versionCode>`, versionCode = 100 + run number).
-  Download: https://github.com/shabeer-pk/Talk-with-shabee/releases/latest/download/TalkWithShebi.apk
+  The repo is meant to be private: only the owner, signed in, can download it there. No public download link, no in-app update notice (removed in v1.24).
   Signing key in GitHub Secrets `SIGN_KEYSTORE_B64` + `SIGN_STORE_PASS` (alias `shebi`); see android/README.md
 
 ## How it works
@@ -19,6 +19,7 @@ Free link-based calling app (admin password for the owner, callers need no login
 ## Versions
 - v1.6 group-call robustness, v1.7 UI features, v1.8 permissions, v1.9 native hooks + android/
 - v1.10 spatial look + custom colour, v1.11 ring sounds + call sounds, CI APK build
+- v1.24 ready for a private repo: no download button or update notice; new installs of the app start on call.kl10mallu.com directly
 - v1.23 Firebase instead of ntfy: call alerts, messages and link state (see Cloud); messages also show in Call history
 - v1.22 calls ring while the app is minimised (see Gotchas), list of live links, the open app picks up new versions by itself
 - v1.21 a disabled, used or expired link says "Link not available" as soon as it is opened (see Dead links)
@@ -53,6 +54,7 @@ Free link-based calling app (admin password for the owner, callers need no login
 - Never set call.kl10mallu.com as the custom domain in GitHub Pages: GitHub would then redirect the old address itself, and phones that have not been opened since the move
   would lose their id and links (localStorage belongs to one address), which kills the links they have sent.
 - The old address passes all `tws_*` data to the new one in `#mv=`; the new page accepts it only with a referrer from the old address.
+- A private repo on the free GitHub plan has no Pages: the old address, call links on it, and apps from before the move stop working. The app then gets a 404 there and goes to the new address by itself (v1.24 app).
 - Android apps from before the move (no `TwsNative.newHome`) stay on the old address; newer ones start there once, then go straight to the new one (`homeReady`).
 
 ## Links (v1.17)

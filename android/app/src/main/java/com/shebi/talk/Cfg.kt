@@ -7,14 +7,13 @@ object Cfg {
     fun decline() { declinedAt = System.currentTimeMillis(); onDecline?.invoke() }
 
     const val APP_URL = "https://call.kl10mallu.com/"
-    const val OLD_URL = "https://shabeer-pk.github.io/Talk-with-shabee/"
+    const val OLD_HOST = "shabeer-pk.github.io"
+    const val OLD_PATH = "/Talk-with-shabee/"
+    const val OLD_URL = "https://$OLD_HOST$OLD_PATH"
     /** the old address stays allowed: older call links use it, and it hands the saved links over to the new one */
-    val APP_HOSTS = setOf("call.kl10mallu.com", "shabeer-pk.github.io")
+    val APP_HOSTS = setOf("call.kl10mallu.com", OLD_HOST)
     const val KEY_MOVED = "movedHome"   // true once the page has arrived on APP_URL with the saved data
     const val PREFS = "talk"
-    const val RELEASES_API = "https://api.github.com/repos/shabeer-pk/Talk-with-shabee/releases/latest"
-    const val APK_URL = "https://github.com/shabeer-pk/Talk-with-shabee/releases/latest/download/TalkWithShebi.apk"
-    const val KEY_UPD_CHECK = "updCheck"
     const val KEY_LINKS = "links"   // JSON [{k, exp}] of links that may ring, set by the web page
     /** call alerts: Firebase Realtime Database, see firebase-rules.json and "CLOUD" in index.html */
     const val CLOUD = "https://talk-with-shebee-default-rtdb.asia-southeast1.firebasedatabase.app/"

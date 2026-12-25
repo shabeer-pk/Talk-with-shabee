@@ -11,8 +11,8 @@ The native part adds what a web page cannot do:
 ## Get the app (no Play Store)
 
 Every change to `android/` on `main` builds a signed APK and publishes it on GitHub Releases.
-Download link (always the newest): https://github.com/shabeer-pk/Talk-with-shabee/releases/latest/download/TalkWithShebi.apk
-The website shows a "Download Android app" button on Android phones, and the app shows "Update available" when a newer one is out.
+The repo is meant to be private, so only its owner, signed in to GitHub, can download it from the Releases page.
+There is no download button on the website and no update notice in the app: a new APK is handed over by hand.
 
 ### Signing key (set up once, keep it safe)
 Updates only install over the old app if every APK is signed with the same key. The key lives in GitHub Secrets

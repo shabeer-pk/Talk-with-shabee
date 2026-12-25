@@ -18,16 +18,13 @@ import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -69,6 +66,13 @@ class MainActivity : AppCompatActivity() {
                 try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (e: Exception) { }
                 return true
             }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                if (!request.isForMainFrame || request.url.host != Cfg.OLD_HOST || errorResponse.statusCode != 404) return
+                prefs.edit().putBoolean(Cfg.KEY_MOVED, true).apply()
+                val to = newAddress(request.url)
+                view.post { view.loadUrl(to) }
+            }
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
@@ -96,52 +100,39 @@ class MainActivity : AppCompatActivity() {
         Cfg.onDecline = declineOnPage
 
         handleIntent(intent)
-        web.loadUrl(intent?.data?.takeIf { it.host in Cfg.APP_HOSTS }?.toString() ?: homeUrl())
+        web.loadUrl(linkFrom(intent) ?: homeUrl())
 
         val missing = wantedPermissions().filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQ_BASIC) else setupNext()
         startListenerIfReady()
-        checkForUpdate()
     }
 
-    /** First start after the address change goes through the old address, which passes the saved id and links on to the new one. */
-    private fun homeUrl() = if (prefs.getBoolean(Cfg.KEY_MOVED, false)) Cfg.APP_URL else Cfg.OLD_URL
-
-    // ---- update notice: new APKs are published on GitHub Releases (tag android-v<versionCode>) ----
-    private fun checkForUpdate() {
-        val now = System.currentTimeMillis()
-        if (now - prefs.getLong(Cfg.KEY_UPD_CHECK, 0L) < 6 * 3600_000L) return
-        Thread {
-            try {
-                val c = URL(Cfg.RELEASES_API).openConnection() as HttpURLConnection
-                c.connectTimeout = 8000; c.readTimeout = 8000
-                c.setRequestProperty("Accept", "application/vnd.github+json")
-                val body = c.inputStream.bufferedReader().use { it.readText() }
-                prefs.edit().putLong(Cfg.KEY_UPD_CHECK, now).apply()
-                val j = JSONObject(body)
-                val code = j.optString("tag_name").substringAfter("android-v", "").toIntOrNull() ?: return@Thread
-                if (code <= BuildConfig.VERSION_CODE) return@Thread
-                val name = j.optString("name").ifBlank { "a new version" }
-                runOnUiThread {
-                    if (isFinishing || inCall) return@runOnUiThread
-                    AlertDialog.Builder(this)
-                        .setTitle("Update available")
-                        .setMessage("$name is ready. Download and install it? (Your links and settings stay.)")
-                        .setPositiveButton("Download") { _, _ ->
-                            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Cfg.APK_URL))) } catch (e: Exception) { }
-                        }
-                        .setNegativeButton("Later", null)
-                        .show()
-                }
-            } catch (e: Exception) { /* offline or rate-limited: try again next start */ }
-        }.start()
+    /**
+     * The app starts on APP_URL. Only a phone updated from an app of before the move, that has not moved yet, goes through the old address once:
+     * that page passes the saved id and links on. If the old address is gone (404), the WebViewClient above goes straight to APP_URL.
+     */
+    private fun homeUrl(): String {
+        if (!prefs.getBoolean(Cfg.KEY_MOVED, false) && isFreshInstall()) prefs.edit().putBoolean(Cfg.KEY_MOVED, true).apply()
+        return if (prefs.getBoolean(Cfg.KEY_MOVED, false)) Cfg.APP_URL else Cfg.OLD_URL
     }
+
+    private fun isFreshInstall() = try {
+        packageManager.getPackageInfo(packageName, 0).let { it.firstInstallTime == it.lastUpdateTime }
+    } catch (e: Exception) { false }
+
+    /** A call link this app may open; links on the old address open on the new one. */
+    private fun linkFrom(i: Intent?): String? {
+        val u = i?.data?.takeIf { it.host in Cfg.APP_HOSTS } ?: return null
+        return if (u.host == Cfg.OLD_HOST) newAddress(u) else u.toString()
+    }
+
+    private fun newAddress(u: Uri) = Cfg.APP_URL + u.toString().substringAfter(Cfg.OLD_PATH, "")
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)
-        intent.data?.takeIf { it.host in Cfg.APP_HOSTS }?.let { web.loadUrl(it.toString()) }
+        linkFrom(intent)?.let { web.loadUrl(it) }
     }
 
     private fun handleIntent(i: Intent?) {
